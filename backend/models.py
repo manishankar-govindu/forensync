@@ -165,15 +165,19 @@ class AuditLog(db.Model):
     ip_address = db.Column(db.String(45))
     user_agent = db.Column(db.String(500))
 
+    user = db.relationship('User', foreign_keys=[user_id])
+
     def to_dict(self):
         return {
             'id': self.id,
             'timestamp': self.timestamp.isoformat(),
             'user_id': self.user_id,
+            'user': self.user.full_name if self.user else 'Forensic Examiner',
             'action': self.action,
             'resource_type': self.resource_type,
             'resource_id': self.resource_id,
-            'details': self.details
+            'details': self.details,
+            'ip_address': self.ip_address
         }
 
 class CTFScore(db.Model):

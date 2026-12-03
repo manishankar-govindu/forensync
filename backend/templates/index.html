@@ -58,7 +58,7 @@
                     <button onclick="resetWorkspace()" class="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-lg text-sm font-medium" title="Clear all cases, evidence, and reports">
                         <i class="fas fa-trash-alt mr-1.5"></i>Reset Workspace
                     </button>
-                    <a href="/logout" target="_self" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-2 rounded-lg text-sm font-medium" title="Sign out">
+                    <a href="/logout" target="_self" onclick="return confirm('Are you sure you want to log out?')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-2 rounded-lg text-sm font-medium" title="Sign out">
                         <i class="fas fa-sign-out-alt mr-1"></i>Logout
                     </a>
                 </div>
@@ -199,6 +199,15 @@
                         <label class="text-xs font-bold text-gray-600">Case Name *</label>
                         <input type="text" id="newCaseName" class="w-full border rounded px-3 py-2 text-sm mt-1"
                                placeholder="e.g. Cybercrime Investigation 2025">
+                    </div>
+                    <div>
+                        <label class="text-xs font-bold text-gray-600">Case Type</label>
+                        <select id="newCaseType" class="w-full border rounded px-3 py-2 text-sm mt-1">
+                            <option value="criminal">Criminal</option>
+                            <option value="civil">Civil</option>
+                            <option value="internal">Internal</option>
+                            <option value="incident_response" selected>Incident Response</option>
+                        </select>
                     </div>
                     <div>
                         <label class="text-xs font-bold text-gray-600">Description</label>
@@ -965,7 +974,7 @@
                 const res = await fetch('/api/carve', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ evidence_id: evId, file_types: selectedTypes.length ? selectedTypes : null })
+                    body: JSON.stringify({ evidence_id: evId, tool_name: 'Foremost', file_types: selectedTypes.length ? selectedTypes : null })
                 });
                 const data = await res.json();
                 if (data.success && data.results && data.results.carved_files) {
@@ -1018,7 +1027,7 @@
                 const res = await fetch('/api/carve', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ evidence_id: evId })
+                    body: JSON.stringify({ evidence_id: evId, tool_name: 'Scalpel' })
                 });
                 const data = await res.json();
                 if (data.success && data.results && data.results.carved_files) {
@@ -1086,7 +1095,7 @@
                 const res = await fetch('/api/carve', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ evidence_id: evId, file_types: mediaTypes.length ? [...new Set(mediaTypes)] : ['JPEG', 'PNG', 'BMP'] })
+                    body: JSON.stringify({ evidence_id: evId, tool_name: 'PhotoRec', file_types: mediaTypes.length ? [...new Set(mediaTypes)] : ['JPEG', 'PNG', 'BMP'] })
                 });
                 const data = await res.json();
 
@@ -1491,7 +1500,7 @@
                             <tbody class="divide-y divide-slate-800">
                                 ${data.logs.map(log => `
                                     <tr class="hover:bg-slate-800/50">
-                                        <td class="p-2 font-mono text-slate-400">${log.timestamp ? log.timestamp.substring(0,19).replace('T', ' ') : ''}</td>
+                                        <td class="p-2 font-mono text-slate-400">${log.timestamp ? new Date(log.timestamp.endsWith('Z') ? log.timestamp : log.timestamp + 'Z').toLocaleString() : ''}</td>
                                         <td class="p-2 font-medium text-blue-300">${log.user || log.username || 'Forensic Examiner'}</td>
                                         <td class="p-2 font-bold text-green-400">${log.action}</td>
                                         <td class="p-2">${log.resource_type || ''} ${log.resource_id ? '(' + log.resource_id + ')' : ''}</td>
@@ -1589,13 +1598,14 @@
         // Create a new case via real API
         async function createCase() {
             const name = document.getElementById('newCaseName').value.trim();
+            const case_type = (document.getElementById('newCaseType') || {}).value || 'incident_response';
             const desc = document.getElementById('newCaseDesc').value.trim();
             if (!name) { alert('Please enter a case name.'); return; }
             try {
                 const res = await fetch('/api/cases', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ name, description: desc })
+                    body: JSON.stringify({ name, case_type, description: desc })
                 });
 
                 if (res.status === 401) {

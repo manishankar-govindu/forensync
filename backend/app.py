@@ -231,6 +231,7 @@ def create_case():
         new_case = Case(
             case_number=case_number,
             title=data.get('name', 'Unnamed Case'),
+            case_type=data.get('case_type', 'incident_response'),
             description=data.get('description', ''),
             created_by=user.id
         )
@@ -783,6 +784,7 @@ try:
         """
         data = request.get_json()
         evidence_id = data.get('evidence_id')
+        tool_name = data.get('tool_name', 'File Carver')
         file_types = data.get('file_types', None)
         run_async = data.get('async', False)
 
@@ -828,20 +830,23 @@ try:
                 if cf.get('output_filename'):
                     cf['download_url'] = f"/api/carve/files/{case_folder}/{evidence_id}/{cf['output_filename']}"
 
-            summary = result['results'].get('summary', {})
-            _merge_analysis_results(evidence, 'File Carver', {
-                'plugin': 'File Carver',
-                'summary': summary,
+            summary = dict(result['results'].get('summary', {}))
+            compact_files = [
+                {
+                    'type': cf.get('type'),
+                    'output_filename': cf.get('output_filename'),
+                    'size_human': cf.get('size_human'),
+                    'offset_start': cf.get('offset_start'),
+                    'download_url': cf.get('download_url')
+                } for cf in carved_list[:100]
+            ]
+            summary_with_files = dict(summary)
+            summary_with_files['carved_files'] = compact_files[:40]
+            _merge_analysis_results(evidence, tool_name, {
+                'plugin': tool_name,
+                'summary': summary_with_files,
                 'carved_count': len(carved_list),
-                'carved_files': [
-                    {
-                        'type': cf.get('type'),
-                        'output_filename': cf.get('output_filename'),
-                        'size_human': cf.get('size_human'),
-                        'offset_start': cf.get('offset_start'),
-                        'download_url': cf.get('download_url')
-                    } for cf in carved_list[:100]
-                ]
+                'carved_files': compact_files
             })
             db.session.commit()
             log_audit('carve_evidence', 'evidence', evidence_id, {

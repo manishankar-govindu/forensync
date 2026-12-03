@@ -29,12 +29,16 @@ def _extract_analysis_findings(evidence_dicts):
         if not analyses:
             analyses = {parsed.get('plugin', 'Forensic Analysis'): parsed.get('summary', {})}
         for p_name, p_summary in analyses.items():
+            s_dict = dict(p_summary) if isinstance(p_summary, dict) else {}
+            carved_for_tool = s_dict.pop('carved_files', None)
+            if carved_for_tool is None and p_name in ('File Carver', 'Foremost', 'Scalpel', 'PhotoRec'):
+                carved_for_tool = parsed.get('carved_files', [])
             findings.append({
                 'filename': ev.get('original_filename', 'N/A'),
                 'plugin': p_name,
-                'summary': p_summary if isinstance(p_summary, dict) else {},
-                'carved_count': parsed.get('carved_count', len(parsed.get('carved_files', []))),
-                'carved_files': parsed.get('carved_files', []) if p_name == 'File Carver' else []
+                'summary': s_dict,
+                'carved_count': parsed.get('carved_count', len(carved_for_tool or [])),
+                'carved_files': carved_for_tool or []
             })
     return findings
 
