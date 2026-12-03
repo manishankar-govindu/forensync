@@ -31,8 +31,9 @@ def main():
     print("ForenSync - Digital Forensics Platform")
     print("=" * 50)
 
-    # Check dependencies
-    check_dependencies()
+    # Skip runtime pip install in production containers (Dockerfile installs requirements.txt)
+    if os.environ.get('FLASK_ENV') != 'production':
+        check_dependencies()
 
     # Get paths
     root_dir = os.path.dirname(os.path.abspath(__file__))
@@ -68,8 +69,9 @@ def main():
         app_module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(app_module)
 
-        # Run without reloader to avoid path issues
-        app_module.app.run(host='0.0.0.0', port=5000, debug=True, use_reloader=False)
+        app_module.init_db(app_module.app)
+        is_prod = os.environ.get('FLASK_ENV') == 'production'
+        app_module.app.run(host='0.0.0.0', port=5000, debug=not is_prod, use_reloader=False)
 
     except Exception as e:
         print(f"Error starting server: {e}")

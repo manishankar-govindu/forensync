@@ -7,3 +7,4 @@ python-magic==0.4.27
 Werkzeug==3.0.0
 python-dotenv==1.0.0
 reportlab==4.0.4
+piexif==1.1.3

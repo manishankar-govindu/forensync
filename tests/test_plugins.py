@@ -425,9 +425,16 @@ class TestMobileArtifactPlugin(unittest.TestCase):
         self.assertEqual(self.plugin.name, 'Mobile Artifact Extractor')
 
     def test_analyze_mobile_file(self):
-        res = self.plugin.analyze(self.mob_file)
+        import sqlite3
+        db_path = os.path.join(self.temp_dir, 'sms.db')
+        conn = sqlite3.connect(db_path)
+        conn.execute('CREATE TABLE sms (address TEXT, date TEXT, body TEXT)')
+        conn.execute("INSERT INTO sms VALUES ('+911234567890', '2026-12-03', 'Test SMS')")
+        conn.commit()
+        conn.close()
+        res = self.plugin.analyze(db_path)
         self.assertIn('summary', res)
-        self.assertGreater(len(res['sms_messages']), 0)
+        self.assertEqual(len(res['sms_messages']), 1)
 
 
 class TestSteganographyDetectorPlugin(unittest.TestCase):

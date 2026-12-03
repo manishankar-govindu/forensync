@@ -8,6 +8,7 @@ from models import db, User, Case, Evidence, AuditLog, CTFScore, init_db
 
 import os
 import uuid
+import secrets
 from datetime import datetime
 import hashlib
 import json
@@ -19,22 +20,22 @@ app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///../instance/forensync.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
-def is_sqlite_file(filepath):
-    try:
-        with open(filepath, 'rb') as f:
-            return f.read(16).startswith(b'SQLite format 3')
-    except:
-        return False
-
 from dotenv import load_dotenv
 load_dotenv()
-app.secret_key = os.environ.get('SECRET_KEY', 'fallback-dev-key')
+app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
 
-# Enable CORS
-CORS(app)
+# Restrict CORS to local origins and add security headers
+CORS(app, origins=['http://localhost:5000', 'http://127.0.0.1:5000'])
+
+@app.after_request
+def add_security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'SAMEORIGIN'
+    response.headers['X-XSS-Protection'] = '1; mode=block'
+    return response
 
 # Configuration
-app.config['MAX_CONTENT_LENGTH'] = 500 * 1024 * 1024  # 500MB max upload for training platform
+app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024 * 1024  # 10GB max upload
 
 # Folder paths
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -623,6 +624,22 @@ try:
             "count": len(plugins)
         })
     
+    def _merge_analysis_results(evidence, plugin_name, updates):
+        """Merge plugin findings into evidence.analysis_results without erasing prior tool results."""
+        try:
+            existing = json.loads(evidence.analysis_results) if evidence.analysis_results else {}
+            if not isinstance(existing, dict):
+                existing = {}
+        except Exception:
+            existing = {}
+
+        analyses = existing.get('analyses') if isinstance(existing.get('analyses'), dict) else {}
+        analyses[plugin_name] = updates.get('summary', updates)
+        existing.update(updates)
+        existing['analyses'] = analyses
+        evidence.analysis_status = 'completed'
+        evidence.analysis_results = json.dumps(existing)
+
     @app.route('/api/analyze', methods=['POST'])
     @login_required
     def analyze_evidence():
@@ -658,8 +675,10 @@ try:
         )
 
         if result['success']:
-            evidence.analysis_status = 'completed'
-            evidence.analysis_results = json.dumps(result['results'])
+            _merge_analysis_results(evidence, plugin_name, {
+                'last_plugin': plugin_name,
+                'summary': result['results'].get('summary', result['results'])
+            })
             db.session.commit()
             log_audit('run_analysis', 'evidence', evidence_id, {'plugin': plugin_name})
 
@@ -716,12 +735,28 @@ try:
                 result = plugin_manager.run_analysis('File Carver', evidence.file_path, **kwargs)
 
                 if result['success']:
-                    evidence.analysis_status = 'completed'
+                    case_folder = os.path.basename(os.path.dirname(output_dir.rstrip('/\\')))
+                    # Actually case_folder is evidence.case_id or 'default'
+                    cf_folder = str(evidence.case_id) if evidence.case_id else 'default'
+                    carved_list = result['results'].get('carved_files', [])
+                    for cf in carved_list:
+                        if cf.get('output_filename'):
+                            cf['download_url'] = f"/api/carve/files/{cf_folder}/{evidence_id}/{cf['output_filename']}"
+
                     summary = result['results'].get('summary', {})
-                    evidence.analysis_results = json.dumps({
+                    _merge_analysis_results(evidence, 'File Carver', {
                         'plugin': 'File Carver',
                         'summary': summary,
-                        'carved_count': len(result['results'].get('carved_files', []))
+                        'carved_count': len(carved_list),
+                        'carved_files': [
+                            {
+                                'type': cf.get('type'),
+                                'output_filename': cf.get('output_filename'),
+                                'size_human': cf.get('size_human'),
+                                'offset_start': cf.get('offset_start'),
+                                'download_url': cf.get('download_url')
+                            } for cf in carved_list[:100]
+                        ]
                     })
                     db.session.commit()
                     log_audit('carve_evidence_async', 'evidence', evidence_id, {
@@ -788,12 +823,25 @@ try:
         result = plugin_manager.run_analysis('File Carver', evidence.file_path, **kwargs)
 
         if result['success']:
-            evidence.analysis_status = 'completed'
+            carved_list = result['results'].get('carved_files', [])
+            for cf in carved_list:
+                if cf.get('output_filename'):
+                    cf['download_url'] = f"/api/carve/files/{case_folder}/{evidence_id}/{cf['output_filename']}"
+
             summary = result['results'].get('summary', {})
-            evidence.analysis_results = json.dumps({
+            _merge_analysis_results(evidence, 'File Carver', {
                 'plugin': 'File Carver',
                 'summary': summary,
-                'carved_count': len(result['results'].get('carved_files', []))
+                'carved_count': len(carved_list),
+                'carved_files': [
+                    {
+                        'type': cf.get('type'),
+                        'output_filename': cf.get('output_filename'),
+                        'size_human': cf.get('size_human'),
+                        'offset_start': cf.get('offset_start'),
+                        'download_url': cf.get('download_url')
+                    } for cf in carved_list[:100]
+                ]
             })
             db.session.commit()
             log_audit('carve_evidence', 'evidence', evidence_id, {
@@ -801,6 +849,26 @@ try:
             })
 
         return jsonify(result)
+
+    @app.route('/api/carve/files/<case_folder>/<evidence_id>/<filename>', methods=['GET'])
+    @login_required
+    def download_carved_file(case_folder, evidence_id, filename):
+        """Serve or download a carved file safely within REPORT_FOLDER."""
+        safe_case = os.path.basename(case_folder)
+        safe_ev = os.path.basename(evidence_id)
+        safe_file = os.path.basename(filename)
+        carved_dir = os.path.realpath(os.path.join(REPORT_FOLDER, safe_case, safe_ev, 'carving', 'carved_files'))
+        real_report_root = os.path.realpath(REPORT_FOLDER)
+
+        if not carved_dir.startswith(real_report_root):
+            return jsonify({'success': False, 'error': 'Invalid path'}), 403
+
+        file_path = os.path.join(carved_dir, safe_file)
+        if not os.path.isfile(file_path):
+            return jsonify({'success': False, 'error': 'Carved file not found'}), 404
+
+        as_attachment = request.args.get('download', '0') == '1'
+        return send_from_directory(carved_dir, safe_file, as_attachment=as_attachment)
 
     @app.route('/api/carve/status/<task_id>', methods=['GET'])
     @login_required
@@ -950,16 +1018,19 @@ def generate_case_report_html(case_id):
         return jsonify({'success': False, 'error': 'Case not found'}), 404
 
     evidence_list = Evidence.query.filter_by(case_id=case_id).all()
-    audit_logs = AuditLog.query.filter_by(resource_id=case_id).order_by(AuditLog.timestamp).all()
+    resource_ids = [str(case_id)] + [str(e.id) for e in evidence_list]
+    audit_logs = AuditLog.query.filter(AuditLog.resource_id.in_(resource_ids)).order_by(AuditLog.timestamp).all()
 
     output_dir = os.path.join(REPORT_FOLDER, case_id)
     report_path = generate_html_report(case, evidence_list, audit_logs, output_dir)
     log_audit('generate_report', 'case', case_id, {'format': 'html'})
 
+    fname = os.path.basename(report_path)
     return jsonify({
         'success': True,
         'report_path': report_path,
-        'report_url': '/reports/{0}/{1}'.format(case_id, os.path.basename(report_path)),
+        'download_url': '/api/reports/download/{0}/{1}'.format(case_id, fname),
+        'report_url': '/api/reports/download/{0}/{1}'.format(case_id, fname),
         'format': 'html'
     })
 
@@ -981,7 +1052,8 @@ def generate_case_report_pdf(case_id):
         return jsonify({'success': False, 'error': 'Case not found'}), 404
 
     evidence_list = Evidence.query.filter_by(case_id=case_id).all()
-    audit_logs = AuditLog.query.filter_by(resource_id=case_id).order_by(AuditLog.timestamp).all()
+    resource_ids = [str(case_id)] + [str(e.id) for e in evidence_list]
+    audit_logs = AuditLog.query.filter(AuditLog.resource_id.in_(resource_ids)).order_by(AuditLog.timestamp).all()
 
     output_dir = os.path.join(REPORT_FOLDER, case_id)
     result, error = generate_pdf_report(case, evidence_list, audit_logs, output_dir)
@@ -990,9 +1062,11 @@ def generate_case_report_pdf(case_id):
         return jsonify({'success': False, 'error': error}), 500
 
     log_audit('generate_report', 'case', case_id, {'format': 'pdf'})
+    fname = os.path.basename(result)
     return jsonify({
         'success': True,
         'report_path': result,
+        'download_url': '/api/reports/download/{0}/{1}'.format(case_id, fname),
         'format': 'pdf'
     })
 
@@ -1014,17 +1088,38 @@ def generate_case_report_json(case_id):
         return jsonify({'success': False, 'error': 'Case not found'}), 404
 
     evidence_list = Evidence.query.filter_by(case_id=case_id).all()
-    audit_logs = AuditLog.query.filter_by(resource_id=case_id).order_by(AuditLog.timestamp).all()
+    resource_ids = [str(case_id)] + [str(e.id) for e in evidence_list]
+    audit_logs = AuditLog.query.filter(AuditLog.resource_id.in_(resource_ids)).order_by(AuditLog.timestamp).all()
 
     output_dir = os.path.join(REPORT_FOLDER, case_id)
     report_path = generate_json_report(case, evidence_list, audit_logs, output_dir)
     log_audit('generate_report', 'case', case_id, {'format': 'json'})
 
+    fname = os.path.basename(report_path)
     return jsonify({
         'success': True,
         'report_path': report_path,
+        'download_url': '/api/reports/download/{0}/{1}'.format(case_id, fname),
         'format': 'json'
     })
+
+
+@app.route('/api/reports/download/<case_id>/<filename>', methods=['GET'])
+@login_required
+def download_case_report(case_id, filename):
+    """Download or view a generated case report safely."""
+    safe_case = os.path.basename(case_id)
+    safe_file = os.path.basename(filename)
+    case_dir = os.path.realpath(os.path.join(REPORT_FOLDER, safe_case))
+    real_report_root = os.path.realpath(REPORT_FOLDER)
+
+    if not case_dir.startswith(real_report_root):
+        return jsonify({'success': False, 'error': 'Invalid path'}), 403
+    if not os.path.isfile(os.path.join(case_dir, safe_file)):
+        return jsonify({'success': False, 'error': 'Report not found'}), 404
+
+    as_attachment = request.args.get('download', '1') == '1'
+    return send_from_directory(case_dir, safe_file, as_attachment=as_attachment)
 
 
 @app.route('/api/audit-log', methods=['GET'])
@@ -1075,10 +1170,10 @@ def reset_workspace_api():
             pass
         db.session.commit()
 
-        # 2. Clear evidence directory (preserve ctf)
+        # 2. Clear evidence directory (preserve ctf and samples)
         if os.path.exists(UPLOAD_FOLDER):
             for item in os.listdir(UPLOAD_FOLDER):
-                if item == 'ctf':
+                if item in ('ctf', 'samples'):
                     continue
                 item_path = os.path.join(UPLOAD_FOLDER, item)
                 try:
@@ -1112,13 +1207,9 @@ def reset_workspace_api():
 
 # Run the application
 if __name__ == '__main__':
-
     print("\n" + "=" * 60)
-    print("  Starting ForenSync Server")
-    print("  URL: http://localhost:5000")
-    print("  Default logins:")
-    print("    admin / admin123")
-    print("    investigator / invest123")
+    print("  Starting ForenSync Server -> http://localhost:5000")
     print("=" * 60 + "\n")
     init_db(app)
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    is_prod = os.environ.get('FLASK_ENV') == 'production'
+    app.run(debug=not is_prod, host='0.0.0.0', port=5000)

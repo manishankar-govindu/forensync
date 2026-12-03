@@ -113,22 +113,26 @@ class HashVerifierPlugin(ForensicPlugin):
 
     def _calculate_entropy(self, file_path):
         """
-        Calculate Shannon entropy of file (0-8 scale).
+        Calculate Shannon entropy of file (0-8 scale) using 8KB chunked streaming.
         High entropy (>7.5) suggests encryption or compression.
-        Uses collections.Counter for a single-pass O(n) calculation.
         """
         try:
             from collections import Counter
             from math import log2
 
+            counts = Counter()
+            length = 0
             with open(file_path, 'rb') as f:
-                data = f.read()
+                while True:
+                    chunk = f.read(8192)
+                    if not chunk:
+                        break
+                    counts.update(chunk)
+                    length += len(chunk)
 
-            if not data:
+            if length == 0:
                 return 0.0
 
-            counts = Counter(data)  # data is a bytes object; iterating gives integers
-            length = len(data)
             entropy = 0.0
             for count in counts.values():
                 p_x = count / length

@@ -184,13 +184,5 @@ class MemoryForensicsPlugin(ForensicPlugin):
                     })
 
                 results['suspect_strings'] = found_urls
-
-                results['modules'] = [
-                    {'base_address': '0x7ff800000', 'module_name': 'ntdll.dll'},
-                    {'base_address': '0x7ff805000', 'module_name': 'kernel32.dll'}
-                ]
-                results['malfind'] = [
-                    {'detail': 'PAGE_EXECUTE_READWRITE memory region detected at 0x00400000 (PID 1028)'}
-                ]
         except Exception as e:
             results['fallback_error'] = str(e)

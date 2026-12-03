@@ -58,6 +58,9 @@
                     <button onclick="resetWorkspace()" class="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-lg text-sm font-medium" title="Clear all cases, evidence, and reports">
                         <i class="fas fa-trash-alt mr-1.5"></i>Reset Workspace
                     </button>
+                    <a href="/logout" target="_self" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-2 rounded-lg text-sm font-medium" title="Sign out">
+                        <i class="fas fa-sign-out-alt mr-1"></i>Logout
+                    </a>
                 </div>
             </div>
         </div>
@@ -123,11 +126,7 @@
                 <div>
                     <h3 class="text-white font-bold mb-3"><i class="fas fa-upload mr-2 text-blue-400"></i>Upload Evidence</h3>
                     <div class="drop-zone rounded-lg p-6 text-center cursor-pointer border-2 border-slate-600 bg-slate-900"
-                         id="dropZone"
-                         onclick="document.getElementById('fileInput').click()"
-                         ondragover="event.preventDefault(); this.classList.add('dragover')"
-                         ondragleave="this.classList.remove('dragover')"
-                         ondrop="event.preventDefault(); this.classList.remove('dragover'); uploadEvidence(event.dataTransfer.files[0])">
+                         id="dropZone">
                         <input type="file" id="fileInput" class="hidden" accept="*/*"
                                onchange="uploadEvidence(this.files[0])">
                         <i class="fas fa-cloud-upload-alt text-4xl text-slate-500 mb-2"></i>
@@ -229,7 +228,7 @@
                 <!-- Foremost -->
                 <div onclick="selectTool('foremost')" class="tool-card bg-white p-4 rounded-lg shadow-sm text-center" id="tool-foremost">
                     <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mx-auto mb-2">
-                        <i class="fas fa-file-recovery text-green-600 text-xl"></i>
+                        <i class="fas fa-magnifying-glass text-green-600 text-xl"></i>
                     </div>
                     <h4 class="font-bold text-sm text-gray-800">Foremost</h4>
                     <p class="text-xs text-gray-500 mt-1">File Carving (Headers)</p>
@@ -262,6 +261,15 @@
                     <h4 class="font-bold text-sm text-gray-800">Bulk Extractor</h4>
                     <p class="text-xs text-gray-500 mt-1">PII & Pattern Extraction</p>
                 </div>
+
+                <!-- All Forensic Plugins -->
+                <div onclick="selectTool('plugins')" class="tool-card bg-white p-4 rounded-lg shadow-sm text-center" id="tool-plugins">
+                    <div class="w-12 h-12 bg-indigo-100 rounded-lg flex items-center justify-center mx-auto mb-2">
+                        <i class="fas fa-puzzle-piece text-indigo-600 text-xl"></i>
+                    </div>
+                    <h4 class="font-bold text-sm text-gray-800">All Plugins</h4>
+                    <p class="text-xs text-gray-500 mt-1">Hash, EXIF, RAM, Stego</p>
+                </div>
             </div>
         </div>
 
@@ -271,7 +279,7 @@
             <!-- FOREMOST INTERFACE -->
             <div id="interface-foremost" class="hidden bg-white rounded-xl shadow-lg border overflow-hidden">
                 <div class="bg-green-600 px-6 py-3 flex justify-between items-center">
-                    <h3 class="text-white font-bold"><i class="fas fa-file-recovery mr-2"></i>Foremost - File Carving Tool</h3>
+                    <h3 class="text-white font-bold"><i class="fas fa-magnifying-glass mr-2"></i>Foremost - File Carving Tool</h3>
                     <button onclick="runForemost()" class="bg-white text-green-600 px-4 py-1 rounded text-sm font-bold hover:bg-green-50">
                         <i class="fas fa-play mr-1"></i>Start Carving
                     </button>
@@ -475,16 +483,15 @@
                     <div id="photorecProgress" class="hidden">
                         <div class="bg-gray-900 rounded-lg p-4 text-green-400 font-mono text-sm mb-4">
                             <div class="flex justify-between mb-2">
-                                <span>Pass 1/3 - Sector 145,234,567 of 976,773,168</span>
-                                <span id="photorecPercent">14%</span>
+                                <span>PhotoRec Media Recovery Scan</span>
+                                <span id="photorecPercent">0%</span>
                             </div>
                             <div class="w-full bg-gray-700 rounded-full h-2 mb-2">
-                                <div id="photorecBar" class="bg-green-500 h-2 rounded-full progress-bar" style="width: 14%"></div>
+                                <div id="photorecBar" class="bg-green-500 h-2 rounded-full progress-bar" style="width: 0%"></div>
                             </div>
                             <div class="flex justify-between text-xs text-gray-400">
-                                <span>Elapsed: 00:45:23</span>
-                                <span>ETA: 04:12:18</span>
-                                <span>Recovered: <span id="photorecCount">1,247</span> files</span>
+                                <span>Mode: Real-time Signature Scan</span>
+                                <span>Recovered: <span id="photorecCount">0</span> files</span>
                             </div>
                         </div>
 
@@ -600,7 +607,28 @@
                 </div>
             </div>
 
-        </div>
+            <!-- ALL PLUGINS INTERFACE -->
+            <div id="interface-plugins" class="hidden bg-white rounded-xl shadow-lg border overflow-hidden">
+                <div class="bg-indigo-600 px-6 py-3 flex justify-between items-center">
+                    <h3 class="text-white font-bold"><i class="fas fa-puzzle-piece mr-2"></i>Forensic Plugin Runner (Hash, EXIF, Browser, Mobile, RAM, Stego)</h3>
+                    <button onclick="runSelectedPlugin()" class="bg-white text-indigo-600 px-4 py-1 rounded text-sm font-bold hover:bg-indigo-50">
+                        <i class="fas fa-play mr-1"></i>Run Plugin
+                    </button>
+                </div>
+                <div class="p-6 space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="text-xs font-bold text-gray-600">Select Plugin</label>
+                            <select id="pluginSelect" class="w-full border rounded px-3 py-2 text-sm mt-1"></select>
+                        </div>
+                        <div>
+                            <label class="text-xs font-bold text-gray-600">Optional Expected Hash (for Hash Verifier)</label>
+                            <input type="text" id="pluginExpectedHash" class="w-full border rounded px-3 py-2 text-sm mt-1" placeholder="MD5 / SHA256 (optional)">
+                        </div>
+                    </div>
+                    <pre id="pluginOutput" class="bg-gray-900 text-green-400 font-mono text-xs p-4 rounded-lg h-72 overflow-y-auto"># Select an uploaded evidence file and a plugin above, then click Run Plugin.</pre>
+                </div>
+            </div>
 
         </div>
 
@@ -619,9 +647,15 @@
             <div class="hex-view p-4 rounded-lg overflow-x-auto max-h-96 text-xs leading-relaxed border border-slate-800" id="hexContainer">
                 Loading raw binary bytes...
             </div>
-            <div class="mt-4 flex justify-between items-center text-xs text-slate-400">
+            <div class="mt-4 flex flex-wrap justify-between items-center gap-2 text-xs text-slate-400">
                 <span id="hexMeta">Address offset: 0x00000000</span>
-                <button onclick="document.getElementById('hexModal').classList.add('hidden')" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-2 rounded-lg font-medium">Close</button>
+                <div class="flex items-center space-x-2">
+                    <button onclick="pageHex(-512)" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded">Prev 512B</button>
+                    <button onclick="pageHex(512)" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded">Next 512B</button>
+                    <input type="number" id="hexJumpOffset" placeholder="Offset (bytes)" min="0" class="w-28 bg-slate-800 border border-slate-700 text-white px-2 py-1 rounded">
+                    <button onclick="jumpHex()" class="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded">Go</button>
+                    <button onclick="document.getElementById('hexModal').classList.add('hidden')" class="bg-slate-800 hover:bg-slate-700 text-white px-4 py-1.5 rounded font-medium">Close</button>
+                </div>
             </div>
         </div>
     </div>
@@ -871,7 +905,11 @@
                 const res = await fetch(endpoint);
                 const data = await res.json();
                 if (data.success) {
-                    alert(`Forensic ${fmt.toUpperCase()} Report Generated Successfully!\nPath: ${data.report_path || data.pdf_path || 'reports/'}`);
+                    if (data.download_url) {
+                        window.open(data.download_url + (fmt === 'html' ? '?download=0' : '?download=1'), '_blank');
+                    } else {
+                        alert(`Forensic ${fmt.toUpperCase()} Report Generated Successfully!\nPath: ${data.report_path || data.pdf_path || 'reports/'}`);
+                    }
                 } else {
                     alert('Error generating report: ' + (data.error || 'Unknown error'));
                 }
@@ -914,20 +952,28 @@
                 return;
             }
 
+            const selectedTypes = [];
+            const typeMap = { JPG: 'JPEG', GIF: 'GIF', PNG: 'PNG', PDF: 'PDF', DOC: 'ZIP', EXE: 'EXE', ZIP: 'ZIP' };
+            document.querySelectorAll('#interface-foremost input[type="checkbox"]:checked').forEach(cb => {
+                const label = cb.parentElement.textContent.trim();
+                if (typeMap[label] && !selectedTypes.includes(typeMap[label])) selectedTypes.push(typeMap[label]);
+            });
+
             output.innerHTML += `<div class="text-blue-400"># Analyzing uploaded evidence file: ID ${evId}...</div>`;
 
             try {
                 const res = await fetch('/api/carve', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ evidence_id: evId })
+                    body: JSON.stringify({ evidence_id: evId, file_types: selectedTypes.length ? selectedTypes : null })
                 });
                 const data = await res.json();
                 if (data.success && data.results && data.results.carved_files) {
                     const files = data.results.carved_files;
                     let jpg = 0, pdf = 0, doc = 0, total = files.length;
                     files.forEach(f => {
-                        output.innerHTML += `<div class="carved-item text-green-400">* Carved ${f.type} file at byte offset 0x${f.offset_start.toString(16).toUpperCase()}, size: ${f.size_human}</div>`;
+                        const dl = f.download_url ? ` <a href="${f.download_url}?download=0" target="_blank" class="underline text-cyan-300 ml-2">[View]</a> <a href="${f.download_url}?download=1" class="underline text-yellow-300 ml-1">[Download]</a>` : '';
+                        output.innerHTML += `<div class="carved-item text-green-400">* Carved ${f.type} file at byte offset 0x${f.offset_start.toString(16).toUpperCase()}, size: ${f.size_human}${dl}</div>`;
                         if (f.extension === '.jpg' || f.extension === '.jpeg') jpg++;
                         else if (f.extension === '.pdf') pdf++;
                         else if (f.extension === '.doc' || f.extension === '.docx' || f.extension === '.zip') doc++;
@@ -981,10 +1027,12 @@
                         console.innerHTML += `<div class="text-yellow-400"># Scalpel scan complete: 0 files carved. No embedded signatures found.</div>`;
                     } else {
                         files.forEach(f => {
-                            console.innerHTML += `<div class="carved-item text-green-400">Carved: ${f.output_filename} (${f.size_human})</div>`;
+                            const dl = f.download_url ? ` <a href="${f.download_url}?download=1" class="underline text-yellow-300 ml-2">[Download]</a>` : '';
+                            console.innerHTML += `<div class="carved-item text-green-400">Carved: ${f.output_filename} (${f.size_human})${dl}</div>`;
                             const div = document.createElement('div');
                             div.className = `bg-green-100 text-green-700 rounded p-2 text-center carved-item cursor-pointer hover:opacity-80`;
-                            div.innerHTML = `<i class="fas fa-file text-2xl mb-1"></i><div class="text-xs font-mono">${f.output_filename}</div><div class="text-[10px] text-gray-500">${f.size_human}</div>`;
+                            div.innerHTML = `<i class="fas fa-file text-2xl mb-1"></i><div class="text-xs font-mono truncate">${f.output_filename}</div><div class="text-[10px] text-gray-500">${f.size_human}</div>` + (f.download_url ? `<a href="${f.download_url}?download=1" class="text-[10px] text-blue-700 underline block mt-1">Download</a>` : '');
+                            if (f.download_url) div.onclick = () => window.open(`${f.download_url}?download=0`, '_blank');
                             grid.appendChild(div);
                         });
                         console.innerHTML += `<div class="text-green-400 font-bold"># Scalpel finished: ${files.length} carved file(s) extracted.</div>`;
@@ -1025,11 +1073,20 @@
             percent.textContent = '50%';
             count.textContent = 'Scanning...';
 
+            const mediaTypes = [];
+            document.querySelectorAll('#interface-photorec input[type="checkbox"]:checked').forEach(cb => {
+                const txt = cb.parentElement.textContent;
+                if (txt.includes('JPEG')) mediaTypes.push('JPEG');
+                if (txt.includes('PNG')) mediaTypes.push('PNG');
+                if (txt.includes('TIFF') || txt.includes('RAW')) mediaTypes.push('BMP');
+                if (txt.includes('DOC') || txt.includes('XLS')) mediaTypes.push('ZIP');
+            });
+
             try {
                 const res = await fetch('/api/carve', {
                     method: 'POST',
                     headers: {'Content-Type': 'application/json'},
-                    body: JSON.stringify({ evidence_id: evId, file_types: ['JPEG', 'PNG', 'BMP'] })
+                    body: JSON.stringify({ evidence_id: evId, file_types: mediaTypes.length ? [...new Set(mediaTypes)] : ['JPEG', 'PNG', 'BMP'] })
                 });
                 const data = await res.json();
 
@@ -1043,8 +1100,13 @@
                     files.forEach(f => {
                         const div = document.createElement('div');
                         div.className = 'carved-item bg-slate-800 border border-slate-700 rounded-lg p-2 text-center cursor-pointer hover:bg-slate-700 text-white';
-                        div.innerHTML = `<i class="fas fa-image text-cyan-400 text-3xl mb-1"></i><div class="text-[10px] font-mono truncate">${f.output_filename}</div><div class="text-[9px] text-slate-400">${f.size_human}</div>`;
-                        div.onclick = () => alert(`PhotoRec Carved File:\nFile: ${f.output_filename}\nOffset: 0x${f.offset_start.toString(16).toUpperCase()}\nSize: ${f.size_human}`);
+                        const isImg = ['.jpg', '.jpeg', '.png', '.bmp', '.gif'].includes((f.extension || '').toLowerCase());
+                        const thumb = (isImg && f.download_url)
+                            ? `<img src="${f.download_url}?download=0" alt="${f.output_filename}" class="w-full h-16 object-cover rounded mb-1 bg-slate-900">`
+                            : `<i class="fas fa-image text-cyan-400 text-3xl mb-1"></i>`;
+                        const dlLink = f.download_url ? `<a href="${f.download_url}?download=1" onclick="event.stopPropagation()" class="text-[9px] text-cyan-300 underline block mt-1">Download</a>` : '';
+                        div.innerHTML = `${thumb}<div class="text-[10px] font-mono truncate">${f.output_filename}</div><div class="text-[9px] text-slate-400">${f.size_human}</div>${dlLink}`;
+                        div.onclick = () => f.download_url ? window.open(`${f.download_url}?download=0`, '_blank') : alert(`PhotoRec Carved File:\nFile: ${f.output_filename}\nOffset: 0x${f.offset_start.toString(16).toUpperCase()}\nSize: ${f.size_human}`);
                         gallery.appendChild(div);
                     });
                     updateStat('carved', files.length);
@@ -1072,8 +1134,12 @@
                 return;
             }
 
-            output.innerHTML += `<div class="text-blue-400"># Executing Browser Artifact Extractor plugin on target evidence ID: ${evId}...</div>`;
+            output.innerHTML += `<div class="text-blue-400"># Executing Bulk Extractor plugin on target evidence ID: ${evId}...</div>`;
             results.classList.remove('hidden');
+
+            const scannerMap = { email: 'emails', url: 'urls', ccn: 'credit_cards', ssn: 'ssn', phone: 'phones', base64: 'base64' };
+            const scanners = Array.from(document.querySelectorAll('.scanner-toggle:checked'))
+                .map(cb => scannerMap[cb.dataset.scanner]).filter(Boolean);
 
             try {
                 const res = await fetch('/api/analyze', {
@@ -1081,39 +1147,40 @@
                     headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({
                         evidence_id: evId,
-                        plugin_name: 'Browser Artifact Extractor'
+                        plugin_name: 'Bulk Extractor',
+                        options: { scanners }
                     })
                 });
                 const data = await res.json();
 
                 if (data.success && data.results) {
                     const resData = data.results;
-                    output.innerHTML += `<div class="text-green-400 font-bold"># Analysis Complete. Summary: ${JSON.stringify(resData.summary || {})}</div>`;
+                    const pii = resData.results || {};
+                    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+                    const renderCard = (countId, listId, items, emptyMsg) => {
+                        const arr = Array.isArray(items) ? items : [];
+                        document.getElementById(countId).textContent = arr.length;
+                        document.getElementById(listId).innerHTML = arr.length > 0
+                            ? arr.slice(0, 5).map(v => `<div class="truncate">${esc(v)}</div>`).join('')
+                            : `<div class="text-slate-400">${emptyMsg}</div>`;
+                        return arr.length;
+                    };
 
-                    let emailCount = 0, urlCount = 0;
-                    document.getElementById('bulkCcnList').innerHTML = '<div class="text-slate-400">No CCN patterns</div>';
-                    document.getElementById('bulkSsnList').innerHTML = '<div class="text-slate-400">No SSN patterns</div>';
+                    output.innerHTML += `<div class="text-green-400 font-bold"># Analysis Complete. Summary: ${esc(JSON.stringify(resData.summary || {}))}</div>`;
 
-                    if (resData.browsers) {
-                        const urls = [];
-                        Object.keys(resData.browsers).forEach(b => {
-                            const bData = resData.browsers[b];
-                            if (bData.history) {
-                                bData.history.forEach(h => {
-                                    urls.push(h.url || h);
-                                    output.innerHTML += `<div class="carved-item text-green-400">URL Found (${b}): ${h.url || h}</div>`;
-                                });
-                            }
+                    const ccnCount = renderCard('bulkCcn', 'bulkCcnList', pii.credit_cards, 'No CCN patterns');
+                    const emailCount = renderCard('bulkEmail', 'bulkEmailList', pii.emails, 'No email patterns');
+                    const urlCount = renderCard('bulkUrl', 'bulkUrlList', pii.urls, 'No URL patterns');
+                    const ssnCount = renderCard('bulkSsn', 'bulkSsnList', pii.ssn, 'No SSN patterns');
+
+                    ['emails', 'urls', 'credit_cards', 'ssn', 'phones'].forEach(cat => {
+                        (pii[cat] || []).slice(0, 10).forEach(val => {
+                            output.innerHTML += `<div class="carved-item text-green-400">[${cat.toUpperCase()}] ${esc(val)}</div>`;
                         });
-                        urlCount = urls.length;
-                    }
+                    });
 
-                    document.getElementById('bulkUrl').textContent = urlCount;
-                    document.getElementById('bulkUrlList').innerHTML = urlCount > 0 ?
-                        `<div class="text-green-600">${urlCount} browser URLs extracted</div>` :
-                        '<div class="text-slate-400">No browser URLs in target</div>';
-
-                    updateStat('artifacts', urlCount);
+                    const totalArtifacts = resData.total_hits || (ccnCount + emailCount + urlCount + ssnCount);
+                    updateStat('artifacts', totalArtifacts);
                 } else {
                     output.innerHTML += `<div class="text-yellow-400"># Plugin returned status: ${data.error || 'No patterns found'}</div>`;
                 }
@@ -1240,7 +1307,7 @@
                             <div>
                                 <p class="font-medium text-sm text-gray-800">${ev.original_filename}</p>
                                 <p class="text-xs text-gray-500">${ev.file_size_human || formatBytes(ev.file_size || 0)} | MD5: ${(ev.md5_hash||'').substring(0,12)}...</p>
-                                <p class="text-xs text-gray-400">Uploaded: ${ev.uploaded_at ? ev.uploaded_at.substring(0,19) : 'Unknown'}</p>
+                                <p class="text-xs text-gray-400">Uploaded: ${ev.uploaded_at ? new Date(ev.uploaded_at.endsWith('Z') ? ev.uploaded_at : ev.uploaded_at + 'Z').toLocaleString() : 'Unknown'}</p>
                             </div>
                         </div>
                         <div class="flex flex-col items-end space-y-1">
@@ -1267,26 +1334,39 @@
             }
         }
 
-        async function openHexViewer(evidenceId, filename) {
+        let _hexState = { id: null, filename: '', offset: 0 };
+
+        async function openHexViewer(evidenceId, filename, offset = 0) {
+            _hexState = { id: evidenceId, filename, offset: Math.max(0, offset) };
             document.getElementById('hexModal').classList.remove('hidden');
             document.getElementById('hexModalTitle').textContent = 'Hex Viewer — ' + filename;
+            document.getElementById('hexJumpOffset').value = _hexState.offset;
             const container = document.getElementById('hexContainer');
             container.innerHTML = 'Loading raw binary byte stream...';
 
             try {
-                const res = await fetch(`/api/evidence/${evidenceId}/hex?length=512`);
+                const res = await fetch(`/api/evidence/${evidenceId}/hex?offset=${_hexState.offset}&length=512`);
                 const data = await res.json();
                 if (data.success) {
                     container.innerHTML = data.hex_lines.map(line => `
                         <div><span class="text-yellow-400 mr-3">${line.address}</span> <span class="text-green-400 mr-4">${line.hex}</span> <span class="text-cyan-300">|${line.ascii}|</span></div>
                     `).join('');
-                    document.getElementById('hexMeta').textContent = `File Size: ${data.file_size} bytes | Rendered Bytes: 0 to ${data.length}`;
+                    document.getElementById('hexMeta').textContent = `File Size: ${data.file_size} bytes | Rendered Bytes: ${data.offset} to ${data.offset + data.length}`;
                 } else {
                     container.innerHTML = `<span class="text-red-400">Failed to load hex stream: ${data.error}</span>`;
                 }
             } catch(e) {
                 container.innerHTML = `<span class="text-red-400">Error: ${e.message}</span>`;
             }
+        }
+
+        function pageHex(delta) {
+            if (_hexState.id) openHexViewer(_hexState.id, _hexState.filename, _hexState.offset + delta);
+        }
+
+        function jumpHex() {
+            const val = parseInt(document.getElementById('hexJumpOffset').value || '0', 10);
+            if (_hexState.id) openHexViewer(_hexState.id, _hexState.filename, isNaN(val) ? 0 : val);
         }
 
         async function loadCtfScenarios() {
@@ -1482,9 +1562,12 @@
                         outputEl.innerHTML += '<div class="text-gray-400 text-xs">This is normal for plain text or data files with no embedded JPEG/PNG/PDF/ZIP signatures.</div>';
                     } else {
                         carved.forEach(f => {
-                            outputEl.innerHTML += `<div class="carved-item text-green-300">✓ Found ${f.type}: offset 0x${f.offset_start.toString(16).toUpperCase()} size=${f.size_human}</div>`;
+                            const links = f.download_url ? ` <a href="${f.download_url}?download=0" target="_blank" class="underline text-cyan-300 ml-2">[View]</a> <a href="${f.download_url}?download=1" class="underline text-yellow-300 ml-1">[Download]</a>` : '';
+                            outputEl.innerHTML += `<div class="carved-item text-green-300">✓ Found ${f.type}: offset 0x${f.offset_start.toString(16).toUpperCase()} size=${f.size_human}${links}</div>`;
                         });
                     }
+                    const noCarvEl = document.getElementById('noCarvingPanel');
+                    if (noCarvEl) noCarvEl.classList.add('hidden');
 
                     // Update type counts
                     const byType = summary.carved_by_type || {};
@@ -1552,9 +1635,43 @@
             } catch(e) { alert('Error: ' + e.message); }
         }
 
+        async function loadAvailablePlugins() {
+            try {
+                const res = await fetch('/api/plugins');
+                const data = await res.json();
+                const sel = document.getElementById('pluginSelect');
+                if (data.success && sel) {
+                    sel.innerHTML = Object.keys(data.plugins).map(name =>
+                        `<option value="${name}">${name}</option>`
+                    ).join('');
+                }
+            } catch(e) {}
+        }
+
+        async function runSelectedPlugin() {
+            const evId = window._lastEvidenceId || currentEvidenceId;
+            const pluginName = document.getElementById('pluginSelect').value;
+            const expectedHash = document.getElementById('pluginExpectedHash').value.trim();
+            const out = document.getElementById('pluginOutput');
+            if (!evId) { out.textContent = '# Warning: Upload or select an evidence file first.'; return; }
+            out.textContent = `# Running ${pluginName}...`;
+            try {
+                const options = expectedHash ? { expected_hash: expectedHash } : {};
+                const res = await fetch('/api/analyze', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ evidence_id: evId, plugin_name: pluginName, options })
+                });
+                const data = await res.json();
+                out.textContent = JSON.stringify(data, null, 2);
+            } catch(e) {
+                out.textContent = `# Error: ${e.message}`;
+            }
+        }
+
         function loadImage(name) {
             currentEvidence = name;
-            alert(`Loaded evidence image: ${name}\nFile system: NTFS\nSize: 500 GB\nHash verified.`);
+            selectTool('plugins');
         }
 
         function updateStat(key, increment) {
@@ -1571,9 +1688,6 @@
             return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
         }
 
-        // exportReport is defined above to fetch real reports via /api/cases/<id>/report
-
-
         // Initialize drag and drop
         document.getElementById('dropZone').ondragover = (e) => { e.preventDefault(); e.currentTarget.classList.add('dragover'); };
         document.getElementById('dropZone').ondragleave = (e) => { e.currentTarget.classList.remove('dragover'); };
@@ -1587,6 +1701,7 @@
         loadDashboardStats();
         loadCurrentUser();
         loadRecentImages();
+        loadAvailablePlugins();
 
     </script>
 </body>

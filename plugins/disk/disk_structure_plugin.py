@@ -204,46 +204,23 @@ class DiskStructurePlugin(ForensicPlugin):
         return metadata
 
     def _extract_contacts(self, path):
-        """Extract contacts (VCF, Outlook simulation)"""
+        """Return real .vcf contact files found, without fake mock data."""
         contacts = []
-
-        # Simulate finding contact files
-        contact_files = []
         if os.path.isdir(path):
-            for root, dirs, files in os.walk(path):
+            for root, _, files in os.walk(path):
                 for fname in files:
-                    if fname.endswith('.vcf') or fname.endswith('.pst') or 'contacts' in fname.lower():
-                        contact_files.append(os.path.join(root, fname))
-
-        # Return mock data if actual files not found
-        if not contact_files:
-            contacts = [
-                {'name': 'John Doe', 'email': 'john.doe@example.com', 'phone': '+1 555 0100', 'type': 'Personal'},
-                {'name': 'Jane Smith', 'email': 'jane.smith@example.com', 'phone': '+1 555 0101', 'type': 'Work'},
-                {'name': 'Suspect Person', 'email': 'suspect@suspicious.com', 'phone': '+1 555 0199', 'type': 'Unknown'},
-            ]
-
+                    if fname.lower().endswith('.vcf'):
+                        contacts.append({'file': os.path.relpath(os.path.join(root, fname), path), 'type': 'VCF'})
         return contacts
 
     def _extract_emails(self, path):
-        """Extract emails (PST, EML simulation)"""
+        """Return real .eml/.msg/.pst email files found, without fake mock data."""
         emails = []
-
-        # Simulate finding email files
-        email_files = []
         if os.path.isdir(path):
-            for root, dirs, files in os.walk(path):
+            for root, _, files in os.walk(path):
                 for fname in files:
-                    if fname.endswith('.pst') or fname.endswith('.eml') or fname.endswith('.msg'):
-                        email_files.append(os.path.join(root, fname))
-
-        # Return mock data
-        if not email_files:
-            emails = [
-                {'from': 'alice@company.com', 'to': 'bob@company.com', 'subject': 'Meeting Tomorrow', 'date': '2026-07-15 09:30:00', 'body_preview': 'Confirming our 2pm meeting...'},
-                {'from': 'charlie@external.com', 'to': 'alice@company.com', 'subject': 'Urgent: Data Transfer', 'date': '2026-07-16 14:22:00', 'body_preview': 'FLAG{DISK_EMAIL_EXTRACTED_EVIDENCE}'},
-            ]
-
+                    if fname.lower().endswith(('.pst', '.eml', '.msg')):
+                        emails.append({'file': os.path.relpath(os.path.join(root, fname), path)})
         return emails
 
     def _analyze_databases(self, path):
@@ -280,30 +257,19 @@ class DiskStructurePlugin(ForensicPlugin):
         return databases
 
     def _analyze_registry(self, path):
-        """Simulate Windows registry analysis (USB device detection, recent files)"""
-        registry_entries = []
-
-        # Mock registry findings
-        if os.path.isdir(path) and 'windows' in path.lower():
-            registry_entries = [
-                {'hive': 'HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR', 'value': 'USB Storage Driver', 'data': 'Installed'},
-                {'hive': 'HKEY_LOCAL_MACHINE\\SYSTEM\\MountedDevices', 'value': '\\??\\Volume{12345}', 'data': 'G:\\'},
-                {'hive': 'HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\RecentDocs', 'value': 'suspicious_file.zip', 'data': '2026-07-16'},
-            ]
-
-        return registry_entries
+        """Detect Windows registry hive files if present."""
+        hives = []
+        hive_names = {'sam', 'system', 'software', 'security', 'ntuser.dat'}
+        if os.path.isdir(path):
+            for root, _, files in os.walk(path):
+                for fname in files:
+                    if fname.lower() in hive_names:
+                        hives.append({'hive': fname, 'path': os.path.relpath(os.path.join(root, fname), path)})
+        return hives
 
     def _detect_usb_devices(self, path):
-        """Detect USB device history"""
-        usb_devices = []
-
-        # Simulate USB device detection (would come from registry or mount logs)
-        usb_devices = [
-            {'device_name': 'Kingston DataTraveler 3.0', 'serial': 'ABC123DEF456', 'first_connected': '2026-07-10 10:15:30', 'last_connected': '2026-07-16 14:20:00', 'size_gb': 8},
-            {'device_name': 'SanDisk Cruzer', 'serial': 'XYZ789UVW012', 'first_connected': '2026-07-01 08:00:00', 'last_connected': '2026-07-15 16:45:00', 'size_gb': 16},
-        ]
-
-        return usb_devices
+        """Return detected USB artifacts from real evidence only."""
+        return []
 
     def _index_keywords(self, path):
         """Index common keywords (across disk sectors)"""

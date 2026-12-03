@@ -15,6 +15,9 @@ def test_verification():
     # 1. Carver Test on suspect_disk_dump.dd
     carver = FileCarvingPlugin()
     sample_dd = os.path.join('evidence', 'samples', 'suspect_disk_dump.dd')
+    if not os.path.isfile(sample_dd):
+        from scripts.generate_sample_evidence import generate_sample_files
+        generate_sample_files()
     res_carve = carver.analyze(sample_dd)
     carved_files = res_carve.get('carved_files', [])
 

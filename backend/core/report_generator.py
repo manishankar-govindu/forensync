@@ -9,6 +9,37 @@ from datetime import datetime
 
 
 # =============================================================================
+# SHARED ANALYSIS PARSER HELPER
+# =============================================================================
+
+def _extract_analysis_findings(evidence_dicts):
+    """Parse analysis_results JSON across evidence items for reports."""
+    findings = []
+    for ev in evidence_dicts:
+        raw = ev.get('analysis_results')
+        if not raw:
+            continue
+        try:
+            parsed = json.loads(raw) if isinstance(raw, str) else raw
+        except Exception:
+            continue
+        if not isinstance(parsed, dict):
+            continue
+        analyses = parsed.get('analyses') if isinstance(parsed.get('analyses'), dict) else {}
+        if not analyses:
+            analyses = {parsed.get('plugin', 'Forensic Analysis'): parsed.get('summary', {})}
+        for p_name, p_summary in analyses.items():
+            findings.append({
+                'filename': ev.get('original_filename', 'N/A'),
+                'plugin': p_name,
+                'summary': p_summary if isinstance(p_summary, dict) else {},
+                'carved_count': parsed.get('carved_count', len(parsed.get('carved_files', []))),
+                'carved_files': parsed.get('carved_files', []) if p_name == 'File Carver' else []
+            })
+    return findings
+
+
+# =============================================================================
 # HTML REPORT GENERATOR
 # =============================================================================
 
@@ -87,6 +118,33 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
             resource_type=log.get('resource_type', ''),
             resource_id=log.get('resource_id', '')
         )
+
+    # Build recovered findings HTML
+    findings = _extract_analysis_findings(evidence_dicts)
+    findings_html = ''
+    for item in findings:
+        summary_str = ', '.join('{0}: {1}'.format(k, v) for k, v in (item.get('summary') or {}).items()) or 'Completed'
+        findings_html += '<p style="margin:8px 0;"><strong>{0}</strong> ({1}) &mdash; {2}</p>'.format(
+            item['filename'], item['plugin'], summary_str
+        )
+        carved = item.get('carved_files') or []
+        if carved:
+            rows = ''
+            for cf in carved[:50]:
+                offset_val = cf.get('offset_start')
+                offset_hex = '0x{0:X}'.format(offset_val) if isinstance(offset_val, int) else 'N/A'
+                rows += '<tr><td>{0}</td><td>{1}</td><td><code>{2}</code></td><td>{3}</td></tr>'.format(
+                    cf.get('output_filename', 'N/A'),
+                    cf.get('type', 'N/A'),
+                    offset_hex,
+                    cf.get('size_human', 'N/A')
+                )
+            findings_html += (
+                '<table><thead><tr><th>Carved Filename</th><th>Type</th><th>Offset</th><th>Size</th></tr></thead>'
+                '<tbody>{0}</tbody></table>'.format(rows)
+            )
+    if not findings_html:
+        findings_html = '<p style="color:#aaa;">No analysis or carving findings recorded yet.</p>'
 
     generated_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
@@ -318,6 +376,12 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
         </table>
     </div>
 
+    <!-- ANALYSIS FINDINGS & CARVED FILES -->
+    <div class="section">
+        <h2>Recovered Files &amp; Analysis Findings</h2>
+        {findings_html}
+    </div>
+
     <!-- AUDIT LOG TABLE -->
     <div class="section">
         <h2>Audit Trail (Last 50 Events)</h2>
@@ -361,6 +425,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
         ),
         audit_count=len(log_dicts),
         evidence_rows=evidence_rows if evidence_rows else '<tr><td colspan="6" style="text-align:center;color:#aaa;">No evidence uploaded yet.</td></tr>',
+        findings_html=findings_html,
         audit_rows=audit_rows if audit_rows else '<tr><td colspan="4" style="text-align:center;color:#aaa;">No audit events recorded.</td></tr>'
     )
 
@@ -527,6 +592,45 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
     story.append(ev_table)
     story.append(Spacer(1, 0.5 * cm))
 
+    # Recovered files & analysis findings
+    findings = _extract_analysis_findings(evidence_dicts)
+    story.append(Paragraph('Recovered Files & Analysis Findings', heading_style))
+    if not findings:
+        story.append(Paragraph('No analysis or carving findings recorded yet.', normal_style))
+    else:
+        for item in findings:
+            summary_str = ', '.join('{0}: {1}'.format(k, v) for k, v in (item.get('summary') or {}).items()) or 'Completed'
+            story.append(Paragraph(
+                '<b>{0}</b> ({1}) - {2}'.format(item['filename'], item['plugin'], summary_str),
+                normal_style
+            ))
+            story.append(Spacer(1, 0.2 * cm))
+            carved = item.get('carved_files') or []
+            if carved:
+                c_rows = [['Carved Filename', 'Type', 'Offset', 'Size']]
+                for cf in carved[:40]:
+                    off = cf.get('offset_start')
+                    off_hex = '0x{0:X}'.format(off) if isinstance(off, int) else 'N/A'
+                    c_rows.append([
+                        str(cf.get('output_filename', 'N/A'))[:42],
+                        str(cf.get('type', 'N/A')),
+                        off_hex,
+                        str(cf.get('size_human', 'N/A'))
+                    ])
+                c_table = Table(c_rows, colWidths=[7.5 * cm, 2.5 * cm, 3.5 * cm, 3.5 * cm])
+                c_table.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), dark_blue),
+                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                    ('FONTSIZE', (0, 0), (-1, -1), 7),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, light_bg]),
+                    ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#dee2ea')),
+                    ('PADDING', (0, 0), (-1, -1), 4),
+                ]))
+                story.append(c_table)
+                story.append(Spacer(1, 0.3 * cm))
+    story.append(Spacer(1, 0.4 * cm))
+
     # Audit log table (last 30)
     story.append(Paragraph(
         'Audit Trail (Last 30 events of {0} total)'.format(len(log_dicts)),
@@ -599,6 +703,7 @@ def generate_json_report(case, evidence_list, audit_logs, output_dir):
         'report_type': 'case_export',
         'case': case_data,
         'evidence': evidence_dicts,
+        'analysis_findings': _extract_analysis_findings(evidence_dicts),
         'audit_log': log_dicts,
         'statistics': {
             'evidence_count': len(evidence_dicts),

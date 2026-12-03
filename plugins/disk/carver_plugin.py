@@ -154,6 +154,7 @@ class FileCarvingPlugin(ForensicPlugin):
         results['summary'] = {
             'total_files_scanned': results['files_scanned'],
             'total_bytes_scanned': results['bytes_scanned'],
+            'total_bytes_scanned_human': self._format_bytes(results['bytes_scanned']),
             'total_carved': len(results['carved_files']),
             'carved_by_type': type_counts,
             'errors_count': len(results['errors'])
@@ -180,16 +181,15 @@ class FileCarvingPlugin(ForensicPlugin):
     def _get_bmp_size(self, data, header_pos):
         """
         Extract the declared file size from a BMP header.
-        BMP header: bytes 0-1 = 'BM', bytes 2-5 = file size (little-endian uint32).
-        Returns the size in bytes, or None if header is too short.
+        BMP header: bytes 0-1 = 'BM', bytes 2-5 = file size, bytes 6-9 = reserved (must be 0).
         """
-        if header_pos + 6 > len(data):
+        if header_pos + 10 > len(data):
             return None
-        # Bytes 2-5 are the file size in little-endian
+        if data[header_pos + 6:header_pos + 10] != b'\x00\x00\x00\x00':
+            return None
         size_bytes = data[header_pos + 2:header_pos + 6]
         file_size = int.from_bytes(size_bytes, byteorder='little')
-        # Sanity check: must be reasonable (at least header size, not absurd)
-        if file_size < 14 or file_size > 100 * 1024 * 1024:
+        if file_size < 54 or file_size > 100 * 1024 * 1024:
             return None
         return file_size
     #The BMP file size field is part of the official specification. Sanity checking (minimum 14 bytes for BMP header, maximum 100MB) prevents corruption or malicious headers from causing memory issues. This is standard practice in forensic tools.
@@ -249,118 +249,137 @@ class FileCarvingPlugin(ForensicPlugin):
         return pe_sig == b'PE\x00\x00'
     #The PE format specification (Microsoft Portable Executable and Common Object File Format Specification) defines this structure. The e_lfanew field at offset 0x3C in the DOS header points to the PE signature. This validation is used by Windows itself, debuggers, and forensic tools to identify valid executables.
     def _carve_file(self, file_path, output_dir, active_sigs):
+        """Stream file in 4MB chunks to carve signatures safely on multi-GB disk images."""
         carved = []
-
-        with open(file_path, 'rb') as f:
-            data = f.read()
-
-        file_size = len(data)
-        if file_size == 0:
+        file_size = os.path.getsize(file_path)
+        if file_size == 0 or not active_sigs:
             return carved
 
-        for file_type, sig in active_sigs.items():
-            header = sig['header']
-            footer = sig['footer']
-            max_size = sig['max_size']
-            ext = sig['extension']
-            desc = sig['description']
+        MIN_SIZES = {
+            'JPEG': 10,      # 10 B — allow small test/synthetic JPEGs
+            'PNG':  50,      # 50 B — minimum valid 1x1 PNG (~67B)
+            'BMP':  54,      # 54 B  — minimum BMP with file header + DIB header
+            'GIF':  35,      # 35 B  — minimum GIF89a
+            'PDF':  100,     # 100 B — minimum valid PDF
+            'ZIP':  22,      # 22 B  — smallest ZIP (empty archive)
+            'MP3':  128,     # 128 B — at least one valid MPEG frame
+            'EXE':  512,     # 512 B — DOS stub minimum
+        }
 
-            search_start = 0
-            while search_start < file_size:
-                header_pos = data.find(header, search_start)
-                if header_pos == -1:
+        CHUNK_SIZE = 4 * 1024 * 1024  # 4 MB streaming scan window
+        max_header_len = max(len(sig['header']) for sig in active_sigs.values())
+        overlap = max(0, max_header_len - 1)
+        next_offset = {ft: 0 for ft in active_sigs}
+
+        with open(file_path, 'rb') as scan_f, open(file_path, 'rb') as carve_f:
+            offset = 0
+            while offset < file_size:
+                scan_f.seek(offset)
+                chunk = scan_f.read(CHUNK_SIZE + overlap)
+                if not chunk:
                     break
 
-                # --- ENHANCED VALIDATION FOR NEW TYPES ---
-                footer_found = False
-                end_pos = None
+                is_eof = len(chunk) < (CHUNK_SIZE + overlap)
+                scan_limit = len(chunk) if is_eof else CHUNK_SIZE
 
-                if file_type == 'BMP':
-                    # Extract size from BMP header for exact carving
-                    bmp_size = self._get_bmp_size(data, header_pos)
-                    if bmp_size:
-                        end_pos = header_pos + bmp_size
-                        footer_found = True  # Size-derived boundary
-                    else:
-                        end_pos = min(header_pos + max_size, file_size)
+                for file_type, sig in active_sigs.items():
+                    header = sig['header']
+                    footer = sig['footer']
+                    max_size = sig['max_size']
+                    ext = sig['extension']
+                    desc = sig['description']
+                    min_size = MIN_SIZES.get(file_type, len(header) + 4)
 
-                elif file_type == 'MP3':
-                    # Validate MPEG frame header before carving
-                    if not self._validate_mpeg_frame(data, header_pos):
-                        search_start = header_pos + len(header)
-                        continue
-                    end_pos = min(header_pos + max_size, file_size)
+                    local_start = max(0, next_offset[file_type] - offset)
+                    while local_start < scan_limit:
+                        local_pos = chunk.find(header, local_start)
+                        if local_pos == -1 or local_pos >= scan_limit:
+                            break
 
-                elif file_type == 'EXE':
-                    # Validate PE header before carving
-                    if not self._validate_pe_header(data, header_pos):
-                        search_start = header_pos + len(header)
-                        continue
-                    end_pos = min(header_pos + max_size, file_size)
-
-                else:
-                    # --- EXISTING LOGIC FOR JPEG, PNG, PDF, ZIP, GIF ---
-                    if footer is not None:
-                        footer_pos = data.find(footer, header_pos + len(header))
-                        if footer_pos == -1:
-                            # Required footer not found; skip false positive
-                            search_start = header_pos + len(header)
+                        abs_pos = offset + local_pos
+                        if abs_pos < next_offset[file_type]:
+                            local_start = next_offset[file_type] - offset
                             continue
-                        else:
-                            end_pos = footer_pos + len(footer)
-                            footer_found = True
-                    else:
-                        end_pos = min(header_pos + max_size, file_size)
+
+                        # Read only the needed candidate window on demand
+                        if file_type == 'MP3':
+                            carve_f.seek(abs_pos)
+                            hdr_buf = carve_f.read(2048)
+                            second_pos = hdr_buf.find(header, 4)
+                            if not self._validate_mpeg_frame(hdr_buf, 0) or second_pos == -1 or not self._validate_mpeg_frame(hdr_buf, second_pos):
+                                local_start = local_pos + len(header)
+                                continue
+                        elif file_type == 'EXE':
+                            carve_f.seek(abs_pos)
+                            hdr_buf = carve_f.read(min(1024 * 1024, file_size - abs_pos))
+                            if not self._validate_pe_header(hdr_buf, 0):
+                                local_start = local_pos + len(header)
+                                continue
+
+                        carve_f.seek(abs_pos)
+                        buf = carve_f.read(min(max_size, file_size - abs_pos))
+
                         footer_found = False
-                # --- END EXISTING LOGIC ---
+                        rel_end = None
 
-                carved_size = end_pos - header_pos
+                        if file_type == 'BMP':
+                            bmp_size = self._get_bmp_size(buf, 0)
+                            if not bmp_size:
+                                local_start = local_pos + len(header)
+                                continue
+                            rel_end = bmp_size
+                            footer_found = True
+                        elif file_type in ('MP3', 'EXE'):
+                            rel_end = len(buf)
+                        elif footer is not None:
+                            footer_pos = buf.find(footer, len(header))
+                            if footer_pos == -1:
+                                local_start = local_pos + len(header)
+                                continue
+                            rel_end = footer_pos + len(footer)
+                            footer_found = True
+                        else:
+                            rel_end = len(buf)
 
-                # Minimum meaningful carved file sizes to reject accidental header matches
-                MIN_SIZES = {
-                    'JPEG': 10,      # 10 B — allow small test/synthetic JPEGs
-                    'PNG':  50,      # 50 B — minimum valid 1x1 PNG (~67B)
-                    'BMP':  54,      # 54 B  — minimum BMP with file header + DIB header
-                    'GIF':  35,      # 35 B  — minimum GIF89a
-                    'PDF':  100,     # 100 B — minimum valid PDF
-                    'ZIP':  22,      # 22 B  — smallest ZIP (empty archive)
-                    'MP3':  128,     # 128 B — at least one valid MPEG frame
-                    'EXE':  512,     # 512 B — DOS stub minimum
-                }
-                min_size = MIN_SIZES.get(file_type, len(header) + 4)
+                        carved_size = rel_end
+                        if carved_size > max_size or carved_size < min_size:
+                            local_start = local_pos + len(header)
+                            continue
 
-                if carved_size > max_size or carved_size < min_size:
-                    search_start = header_pos + len(header)
-                    continue
+                        abs_end = abs_pos + carved_size
+                        carved_data = buf[:carved_size]
+                        ts = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
+                        out_filename = 'carved_{0}_{1}_{2}{3}'.format(
+                            file_type, ts, abs_pos, ext
+                        )
 
-                carved_data = data[header_pos:end_pos]
-                ts = datetime.now().strftime('%Y%m%d_%H%M%S_%f')
-                out_filename = 'carved_{0}_{1}_{2}{3}'.format(
-                    file_type, ts, header_pos, ext
-                )
+                        out_path = None
+                        if output_dir:
+                            out_path = os.path.join(output_dir, out_filename)
+                            with open(out_path, 'wb') as out_f:
+                                out_f.write(carved_data)
 
-                out_path = None
-                if output_dir:
-                    out_path = os.path.join(output_dir, out_filename)
-                    with open(out_path, 'wb') as out_f:
-                        out_f.write(carved_data)
+                        carved.append({
+                            'type': file_type,
+                            'description': desc,
+                            'extension': ext,
+                            'source_file': os.path.basename(file_path),
+                            'offset_start': abs_pos,
+                            'offset_end': abs_end,
+                            'size_bytes': carved_size,
+                            'size_human': self._format_bytes(carved_size),
+                            'header_hex': ' '.join('{:02X}'.format(b) for b in header),
+                            'footer_found': footer_found,
+                            'output_filename': out_filename,
+                            'output_file': out_path
+                        })
 
-                carved.append({
-                    'type': file_type,
-                    'description': desc,
-                    'extension': ext,
-                    'source_file': os.path.basename(file_path),
-                    'offset_start': header_pos,
-                    'offset_end': end_pos,
-                    'size_bytes': carved_size,
-                    'size_human': self._format_bytes(carved_size),
-                    'header_hex': ' '.join('{:02X}'.format(b) for b in header),
-                    'footer_found': footer_found,
-                    'output_filename': out_filename,
-                    'output_file': out_path
-                })
+                        next_offset[file_type] = abs_end
+                        local_start = local_pos + carved_size
 
-                search_start = end_pos
+                if is_eof:
+                    break
+                offset += CHUNK_SIZE
 
         return carved
     #The validation happens before any file is carved. This prevents false positives from entering the evidence pool. For BMP, the exact size from the header produces forensically sound boundaries. The search_start = header_pos + len(header) on validation failure ensures we continue scanning after the failed match, not after the max_size boundary.

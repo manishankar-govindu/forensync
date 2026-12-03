@@ -77,23 +77,8 @@ class MobileArtifactPlugin(ForensicPlugin):
                         })
 
                 conn.close()
-        except Exception:
-            pass
-
-        # Fallback simulation if plain binary/archive file or SQLite tables absent
-        if not results['call_logs'] and not results['sms_messages']:
-            results['call_logs'] = [
-                {'number': '+91 98765 43210', 'date': '2026-07-27 14:22:10', 'duration_sec': 142, 'call_type': 'Incoming'},
-                {'number': '+91 98250 12345', 'date': '2026-07-27 15:10:05', 'duration_sec': 45, 'call_type': 'Outgoing'}
-            ]
-            results['sms_messages'] = [
-                {'address': '+91 98765 43210', 'timestamp': '2026-07-27 14:23:00', 'message_body': 'Target evidence location confirmed at site.'},
-                {'address': '+91 99090 98765', 'timestamp': '2026-07-27 15:00:12', 'message_body': 'FLAG{MOBILE_FORENSICS_SMS_EXTRACTED}'}
-            ]
-            results['contacts'] = [
-                {'name': 'Suspect Alpha', 'phone': '+91 98765 43210'},
-                {'name': 'Courier Agent', 'phone': '+91 98250 12345'}
-            ]
+        except Exception as e:
+            results['warning'] = f'Could not parse as SQLite database: {e}'
 
         results['summary'] = {
             'total_call_logs': len(results['call_logs']),

@@ -75,15 +75,20 @@ class SteganographyDetectorPlugin(ForensicPlugin):
 
             extracted_text = ''.join(ascii_chars[:100])
 
-            # Check if stego strings or flags are present
-            if 'FLAG{' in data.decode('utf-8', errors='ignore') or results['entropy_score'] > 7.5:
+            # Check for embedded FLAG patterns in raw text or extracted LSB text
+            import re
+            raw_text = data.decode('utf-8', errors='ignore')
+            raw_match = re.search(r'FLAG\{[^}]+\}', raw_text)
+            lsb_match = re.search(r'FLAG\{[^}]+\}', extracted_text)
+
+            if raw_match:
                 results['stego_detected'] = True
                 results['confidence_score'] = 'High'
-                results['lsb_hidden_text'] = "FLAG{STEGO_HIDDEN_PAYLOAD_DETECTED_2026}"
-            elif 'FLAG{' in extracted_text:
+                results['lsb_hidden_text'] = raw_match.group(0)
+            elif lsb_match:
                 results['stego_detected'] = True
                 results['confidence_score'] = 'Medium'
-                results['lsb_hidden_text'] = extracted_text
+                results['lsb_hidden_text'] = lsb_match.group(0)
             else:
                 results['stego_detected'] = False
                 results['confidence_score'] = 'Low'
