@@ -23,9 +23,33 @@ db.init_app(app)
 from dotenv import load_dotenv
 load_dotenv()
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_HTTPONLY'] = True
 
 # Restrict CORS to local origins and add security headers
 CORS(app, origins=['http://localhost:5000', 'http://127.0.0.1:5000'])
+
+def get_csrf_token():
+    if 'csrf_token' not in session:
+        session['csrf_token'] = secrets.token_hex(32)
+    return session['csrf_token']
+
+@app.context_processor
+def inject_csrf_token():
+    return {'csrf_token': get_csrf_token()}
+
+@app.before_request
+def verify_csrf_token():
+    if request.method not in ('POST', 'PUT', 'PATCH', 'DELETE'):
+        return
+    if request.path == '/api/auth/login' and 'username' not in session:
+        return
+    session_token = session.get('csrf_token')
+    req_token = request.headers.get('X-CSRF-Token') or request.form.get('csrf_token')
+    if not session_token or not req_token or not secrets.compare_digest(str(session_token), str(req_token)):
+        if request.path.startswith('/api/'):
+            return jsonify({'success': False, 'error': 'Invalid or missing CSRF token'}), 403
+        return render_template('login.html', error='Invalid or missing CSRF token'), 403
 
 @app.after_request
 def add_security_headers(response):
@@ -69,6 +93,15 @@ def log_audit(action, resource_type=None, resource_id=None, details=None):
         db.session.commit()
     except Exception:
         pass
+
+def _is_within_directory(root_dir, target_path):
+    """Safely verify target_path resolves strictly inside root_dir using commonpath."""
+    real_root = os.path.realpath(root_dir)
+    real_target = os.path.realpath(target_path)
+    try:
+        return os.path.commonpath([real_root, real_target]) == real_root
+    except ValueError:
+        return False
 
 def is_sqlite_file(filepath):
     """Check if file starts with standard 16-byte SQLite header magic bytes."""
@@ -123,6 +156,7 @@ def login():
             session['username'] = user.username
             session['name'] = user.full_name
             session['role'] = user.role
+            session['csrf_token'] = secrets.token_hex(32)
             log_audit('login', 'user', user.id, {'username': user.username})
             return redirect(url_for('dashboard'))
         else:
@@ -149,8 +183,11 @@ def api_login():
         session['username'] = user.username
         session['name'] = user.full_name
         session['role'] = user.role
+        session['csrf_token'] = secrets.token_hex(32)
+        log_audit('login', 'user', user.id, {'username': user.username})
         return jsonify({
             'success': True,
+            'csrf_token': session['csrf_token'],
             'user': {
                 'username': user.username,
                 'name': user.full_name,
@@ -166,6 +203,7 @@ def api_login():
 @app.route('/api/auth/logout', methods=['POST'])
 def api_logout():
     """API logout endpoint"""
+    log_audit('logout', 'user', None, {'username': session.get('username')})
     session.clear()
     return jsonify({'success': True})
 
@@ -175,6 +213,7 @@ def api_me():
     if 'username' in session:
         return jsonify({
             'authenticated': True,
+            'csrf_token': get_csrf_token(),
             'user': {
                 'username': session['username'],
                 'name': session['name'],
@@ -863,9 +902,8 @@ try:
         safe_ev = os.path.basename(evidence_id)
         safe_file = os.path.basename(filename)
         carved_dir = os.path.realpath(os.path.join(REPORT_FOLDER, safe_case, safe_ev, 'carving', 'carved_files'))
-        real_report_root = os.path.realpath(REPORT_FOLDER)
 
-        if not carved_dir.startswith(real_report_root):
+        if not _is_within_directory(REPORT_FOLDER, carved_dir):
             return jsonify({'success': False, 'error': 'Invalid path'}), 403
 
         file_path = os.path.join(carved_dir, safe_file)
@@ -913,7 +951,10 @@ try:
                 return jsonify({'success': False, 'error': 'Evidence file missing on disk'}), 404
             source_path = evidence.file_path
         elif device:
-            source_path = device
+            real_device = os.path.realpath(device)
+            if not _is_within_directory(UPLOAD_FOLDER, real_device) or not os.path.isfile(real_device):
+                return jsonify({'success': False, 'error': 'Invalid device path'}), 400
+            source_path = real_device
         else:
             return jsonify({'success': False, 'error': 'Provide evidence_id or device path'}), 400
 
@@ -961,10 +1002,7 @@ try:
 
         # Enforce strict path confinement within UPLOAD_FOLDER or temp directory
         import tempfile
-        real_target = os.path.realpath(target_file)
-        real_upload_root = os.path.realpath(UPLOAD_FOLDER)
-        real_temp_root = os.path.realpath(tempfile.gettempdir())
-        if not (real_target.startswith(real_upload_root) or real_target.startswith(real_temp_root)):
+        if not (_is_within_directory(UPLOAD_FOLDER, target_file) or _is_within_directory(tempfile.gettempdir(), target_file)):
             return jsonify({'success': False, 'error': 'Access denied: Target path outside evidence directory boundary'}), 403
 
         tool_binary = shutil.which(tool)
@@ -1116,9 +1154,8 @@ def download_case_report(case_id, filename):
     safe_case = os.path.basename(case_id)
     safe_file = os.path.basename(filename)
     case_dir = os.path.realpath(os.path.join(REPORT_FOLDER, safe_case))
-    real_report_root = os.path.realpath(REPORT_FOLDER)
 
-    if not case_dir.startswith(real_report_root):
+    if not _is_within_directory(REPORT_FOLDER, case_dir):
         return jsonify({'success': False, 'error': 'Invalid path'}), 403
     if not os.path.isfile(os.path.join(case_dir, safe_file)):
         return jsonify({'success': False, 'error': 'Report not found'}), 404
@@ -1157,7 +1194,7 @@ def get_audit_log():
         'count': len(log_dicts)
     })
 
-@app.route('/api/reset', methods=['POST', 'GET'])
+@app.route('/api/reset', methods=['POST'])
 @login_required
 @admin_required
 def reset_workspace_api():

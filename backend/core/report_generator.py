@@ -4,6 +4,7 @@
 # Compatible with Python 3.9 (Rule 1).
 
 import os
+import html
 import json
 from datetime import datetime
 
@@ -82,6 +83,8 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
         else:
             log_dicts.append(log)
 
+    esc = lambda v: html.escape(str(v if v is not None else ''), quote=True)
+
     # Build evidence rows HTML
     evidence_rows = ''
     for ev in evidence_dicts:
@@ -99,11 +102,11 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
             <td>{uploaded_at}</td>
             <td>{analysis_badge}</td>
         </tr>'''.format(
-            original_filename=ev.get('original_filename', 'N/A'),
-            file_size_human=ev.get('file_size_human', 'N/A'),
-            md5_hash=ev.get('md5_hash', 'N/A'),
-            sha256_hash=ev.get('sha256_hash', 'N/A'),
-            uploaded_at=ev.get('uploaded_at', 'N/A'),
+            original_filename=esc(ev.get('original_filename', 'N/A')),
+            file_size_human=esc(ev.get('file_size_human', 'N/A')),
+            md5_hash=esc(ev.get('md5_hash', 'N/A')),
+            sha256_hash=esc(ev.get('sha256_hash', 'N/A')),
+            uploaded_at=esc(ev.get('uploaded_at', 'N/A')),
             analysis_badge=analysis_badge
         )
 
@@ -117,19 +120,22 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
             <td>{resource_type}</td>
             <td>{resource_id}</td>
         </tr>'''.format(
-            timestamp=log.get('timestamp', ''),
-            action=log.get('action', ''),
-            resource_type=log.get('resource_type', ''),
-            resource_id=log.get('resource_id', '')
+            timestamp=esc(log.get('timestamp', '')),
+            action=esc(log.get('action', '')),
+            resource_type=esc(log.get('resource_type', '')),
+            resource_id=esc(log.get('resource_id', ''))
         )
 
     # Build recovered findings HTML
     findings = _extract_analysis_findings(evidence_dicts)
     findings_html = ''
     for item in findings:
-        summary_str = ', '.join('{0}: {1}'.format(k, v) for k, v in (item.get('summary') or {}).items()) or 'Completed'
+        summary_str = ', '.join(
+            '{0}: {1}'.format(esc(k), esc(v))
+            for k, v in (item.get('summary') or {}).items()
+        ) or 'Completed'
         findings_html += '<p style="margin:8px 0;"><strong>{0}</strong> ({1}) &mdash; {2}</p>'.format(
-            item['filename'], item['plugin'], summary_str
+            esc(item['filename']), esc(item['plugin']), summary_str
         )
         carved = item.get('carved_files') or []
         if carved:
@@ -138,10 +144,10 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
                 offset_val = cf.get('offset_start')
                 offset_hex = '0x{0:X}'.format(offset_val) if isinstance(offset_val, int) else 'N/A'
                 rows += '<tr><td>{0}</td><td>{1}</td><td><code>{2}</code></td><td>{3}</td></tr>'.format(
-                    cf.get('output_filename', 'N/A'),
-                    cf.get('type', 'N/A'),
-                    offset_hex,
-                    cf.get('size_human', 'N/A')
+                    esc(cf.get('output_filename', 'N/A')),
+                    esc(cf.get('type', 'N/A')),
+                    esc(offset_hex),
+                    esc(cf.get('size_human', 'N/A'))
                 )
             findings_html += (
                 '<table><thead><tr><th>Carved Filename</th><th>Type</th><th>Offset</th><th>Size</th></tr></thead>'
@@ -415,14 +421,14 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
 </div>
 </body>
 </html>'''.format(
-        case_number=case_data.get('case_number', 'N/A'),
-        case_title=case_data.get('title', 'N/A'),
-        case_status=case_data.get('status', 'N/A').upper(),
-        case_priority=case_data.get('priority', 'N/A').upper(),
-        case_type=case_data.get('case_type', 'N/A') or 'N/A',
-        case_created_at=case_data.get('created_at', 'N/A'),
-        case_description=case_data.get('description', '') or 'No description provided.',
-        generated_at=generated_at,
+        case_number=esc(case_data.get('case_number', 'N/A')),
+        case_title=esc(case_data.get('title', 'N/A')),
+        case_status=esc(str(case_data.get('status', 'N/A')).upper()),
+        case_priority=esc(str(case_data.get('priority', 'N/A')).upper()),
+        case_type=esc(case_data.get('case_type', 'N/A') or 'N/A'),
+        case_created_at=esc(case_data.get('created_at', 'N/A')),
+        case_description=esc(case_data.get('description', '') or 'No description provided.'),
+        generated_at=esc(generated_at),
         evidence_count=len(evidence_dicts),
         analyzed_count=sum(
             1 for e in evidence_dicts if e.get('analysis_status') == 'completed'

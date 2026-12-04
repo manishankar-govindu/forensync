@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
     <title>ForenSync Pro - Digital Forensics Suite</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -766,6 +767,15 @@
         let currentTool = null;
         let currentEvidence = null;
         let stats = { cases: 0, evidence: 0, carved: 0, artifacts: 0, deleted: 0, keywords: 0 };
+        function getCsrfToken() {
+            const el = document.querySelector('meta[name="csrf-token"]');
+            return el ? el.getAttribute('content') : '';
+        }
+        function escapeHtml(val) {
+            return String(val ?? '').replace(/[&<>"']/g, ch => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[ch]));
+        }
         // Load real stats from backend — orchestrates /api/status, /api/cases, /api/evidence, /api/stats
         async function loadDashboardStats() {
             await Promise.all([
@@ -847,10 +857,10 @@
                     <div class="flex justify-between items-center p-2 bg-white rounded border">
                         <div>
                             <i class="fas fa-file mr-2 text-gray-500"></i>
-                            <span>${ev.original_filename}</span>
-                            <span class="text-xs text-gray-500 ml-2">${ev.file_size_human || formatBytes(ev.file_size || 0)}</span>
+                            <span>${escapeHtml(ev.original_filename)}</span>
+                            <span class="text-xs text-gray-500 ml-2">${escapeHtml(ev.file_size_human || formatBytes(ev.file_size || 0))}</span>
                         </div>
-                        <button onclick="loadImage('${ev.original_filename}')" class="text-blue-600 hover:text-blue-800">
+                        <button onclick="loadImage(this.dataset.name)" data-name="${escapeHtml(ev.original_filename)}" class="text-blue-600 hover:text-blue-800">
                             <i class="fas fa-folder-open"></i>
                         </button>
                     </div>
@@ -932,7 +942,10 @@
                 return;
             }
             try {
-                const res = await fetch('/api/reset', { method: 'POST' });
+                const res = await fetch('/api/reset', {
+                    method: 'POST',
+                    headers: {'X-CSRF-Token': getCsrfToken()}
+                });
                 const data = await res.json();
                 if (data.success) {
                     alert('Workspace Reset Complete!\nAll cases, evidence, and reports have been wiped.');
@@ -968,12 +981,12 @@
                 if (typeMap[label] && !selectedTypes.includes(typeMap[label])) selectedTypes.push(typeMap[label]);
             });
 
-            output.innerHTML += `<div class="text-blue-400"># Analyzing uploaded evidence file: ID ${evId}...</div>`;
+            output.innerHTML += `<div class="text-blue-400"># Analyzing uploaded evidence file: ID ${escapeHtml(evId)}...</div>`;
 
             try {
                 const res = await fetch('/api/carve', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ evidence_id: evId, tool_name: 'Foremost', file_types: selectedTypes.length ? selectedTypes : null })
                 });
                 const data = await res.json();
@@ -981,8 +994,9 @@
                     const files = data.results.carved_files;
                     let jpg = 0, pdf = 0, doc = 0, total = files.length;
                     files.forEach(f => {
-                        const dl = f.download_url ? ` <a href="${f.download_url}?download=0" target="_blank" class="underline text-cyan-300 ml-2">[View]</a> <a href="${f.download_url}?download=1" class="underline text-yellow-300 ml-1">[Download]</a>` : '';
-                        output.innerHTML += `<div class="carved-item text-green-400">* Carved ${f.type} file at byte offset 0x${f.offset_start.toString(16).toUpperCase()}, size: ${f.size_human}${dl}</div>`;
+                        const dlUrl = f.download_url ? escapeHtml(f.download_url) : '';
+                        const dl = dlUrl ? ` <a href="${dlUrl}?download=0" target="_blank" class="underline text-cyan-300 ml-2">[View]</a> <a href="${dlUrl}?download=1" class="underline text-yellow-300 ml-1">[Download]</a>` : '';
+                        output.innerHTML += `<div class="carved-item text-green-400">* Carved ${escapeHtml(f.type)} file at byte offset 0x${f.offset_start.toString(16).toUpperCase()}, size: ${escapeHtml(f.size_human)}${dl}</div>`;
                         if (f.extension === '.jpg' || f.extension === '.jpeg') jpg++;
                         else if (f.extension === '.pdf') pdf++;
                         else if (f.extension === '.doc' || f.extension === '.docx' || f.extension === '.zip') doc++;
@@ -1019,14 +1033,14 @@
                 return;
             }
 
-            console.innerHTML += `<div class="text-blue-400"># Executing Scalpel carver on target evidence ID: ${evId}...</div>`;
+            console.innerHTML += `<div class="text-blue-400"># Executing Scalpel carver on target evidence ID: ${escapeHtml(evId)}...</div>`;
             results.classList.remove('hidden');
             grid.innerHTML = '';
 
             try {
                 const res = await fetch('/api/carve', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ evidence_id: evId, tool_name: 'Scalpel' })
                 });
                 const data = await res.json();
@@ -1036,11 +1050,12 @@
                         console.innerHTML += `<div class="text-yellow-400"># Scalpel scan complete: 0 files carved. No embedded signatures found.</div>`;
                     } else {
                         files.forEach(f => {
-                            const dl = f.download_url ? ` <a href="${f.download_url}?download=1" class="underline text-yellow-300 ml-2">[Download]</a>` : '';
-                            console.innerHTML += `<div class="carved-item text-green-400">Carved: ${f.output_filename} (${f.size_human})${dl}</div>`;
+                            const dlUrl = f.download_url ? escapeHtml(f.download_url) : '';
+                            const dl = dlUrl ? ` <a href="${dlUrl}?download=1" class="underline text-yellow-300 ml-2">[Download]</a>` : '';
+                            console.innerHTML += `<div class="carved-item text-green-400">Carved: ${escapeHtml(f.output_filename)} (${escapeHtml(f.size_human)})${dl}</div>`;
                             const div = document.createElement('div');
                             div.className = `bg-green-100 text-green-700 rounded p-2 text-center carved-item cursor-pointer hover:opacity-80`;
-                            div.innerHTML = `<i class="fas fa-file text-2xl mb-1"></i><div class="text-xs font-mono truncate">${f.output_filename}</div><div class="text-[10px] text-gray-500">${f.size_human}</div>` + (f.download_url ? `<a href="${f.download_url}?download=1" class="text-[10px] text-blue-700 underline block mt-1">Download</a>` : '');
+                            div.innerHTML = `<i class="fas fa-file text-2xl mb-1"></i><div class="text-xs font-mono truncate">${escapeHtml(f.output_filename)}</div><div class="text-[10px] text-gray-500">${escapeHtml(f.size_human)}</div>` + (dlUrl ? `<a href="${dlUrl}?download=1" class="text-[10px] text-blue-700 underline block mt-1">Download</a>` : '');
                             if (f.download_url) div.onclick = () => window.open(`${f.download_url}?download=0`, '_blank');
                             grid.appendChild(div);
                         });
@@ -1094,7 +1109,7 @@
             try {
                 const res = await fetch('/api/carve', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ evidence_id: evId, tool_name: 'PhotoRec', file_types: mediaTypes.length ? [...new Set(mediaTypes)] : ['JPEG', 'PNG', 'BMP'] })
                 });
                 const data = await res.json();
@@ -1110,11 +1125,12 @@
                         const div = document.createElement('div');
                         div.className = 'carved-item bg-slate-800 border border-slate-700 rounded-lg p-2 text-center cursor-pointer hover:bg-slate-700 text-white';
                         const isImg = ['.jpg', '.jpeg', '.png', '.bmp', '.gif'].includes((f.extension || '').toLowerCase());
-                        const thumb = (isImg && f.download_url)
-                            ? `<img src="${f.download_url}?download=0" alt="${f.output_filename}" class="w-full h-16 object-cover rounded mb-1 bg-slate-900">`
+                        const dlUrl = f.download_url ? escapeHtml(f.download_url) : '';
+                        const thumb = (isImg && dlUrl)
+                            ? `<img src="${dlUrl}?download=0" alt="${escapeHtml(f.output_filename)}" class="w-full h-16 object-cover rounded mb-1 bg-slate-900">`
                             : `<i class="fas fa-image text-cyan-400 text-3xl mb-1"></i>`;
-                        const dlLink = f.download_url ? `<a href="${f.download_url}?download=1" onclick="event.stopPropagation()" class="text-[9px] text-cyan-300 underline block mt-1">Download</a>` : '';
-                        div.innerHTML = `${thumb}<div class="text-[10px] font-mono truncate">${f.output_filename}</div><div class="text-[9px] text-slate-400">${f.size_human}</div>${dlLink}`;
+                        const dlLink = dlUrl ? `<a href="${dlUrl}?download=1" onclick="event.stopPropagation()" class="text-[9px] text-cyan-300 underline block mt-1">Download</a>` : '';
+                        div.innerHTML = `${thumb}<div class="text-[10px] font-mono truncate">${escapeHtml(f.output_filename)}</div><div class="text-[9px] text-slate-400">${escapeHtml(f.size_human)}</div>${dlLink}`;
                         div.onclick = () => f.download_url ? window.open(`${f.download_url}?download=0`, '_blank') : alert(`PhotoRec Carved File:\nFile: ${f.output_filename}\nOffset: 0x${f.offset_start.toString(16).toUpperCase()}\nSize: ${f.size_human}`);
                         gallery.appendChild(div);
                     });
@@ -1143,7 +1159,7 @@
                 return;
             }
 
-            output.innerHTML += `<div class="text-blue-400"># Executing Bulk Extractor plugin on target evidence ID: ${evId}...</div>`;
+            output.innerHTML += `<div class="text-blue-400"># Executing Bulk Extractor plugin on target evidence ID: ${escapeHtml(evId)}...</div>`;
             results.classList.remove('hidden');
 
             const scannerMap = { email: 'emails', url: 'urls', ccn: 'credit_cards', ssn: 'ssn', phone: 'phones', base64: 'base64' };
@@ -1153,7 +1169,7 @@
             try {
                 const res = await fetch('/api/analyze', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({
                         evidence_id: evId,
                         plugin_name: 'Bulk Extractor',
@@ -1221,8 +1237,8 @@
             // Show uploading state
             dropZone.innerHTML = `
                 <i class="fas fa-spinner fa-spin text-5xl text-blue-400 mb-3"></i>
-                <p class="text-lg font-medium text-gray-700">Uploading ${file.name}...</p>
-                <p class="text-sm text-gray-500">${formatBytes(file.size)} — please wait</p>
+                <p class="text-lg font-medium text-gray-700">Uploading ${escapeHtml(file.name)}...</p>
+                <p class="text-sm text-gray-500">${escapeHtml(formatBytes(file.size))} — please wait</p>
             `;
 
             const formData = new FormData();
@@ -1232,6 +1248,7 @@
             try {
                 const res = await fetch('/api/upload', {
                     method: 'POST',
+                    headers: {'X-CSRF-Token': getCsrfToken()},
                     body: formData
                 });
 
@@ -1258,8 +1275,8 @@
                     dropZone.innerHTML = `
                         <input type="file" id="fileInput" class="hidden" accept="*/*" onchange="uploadEvidence(this.files[0])">
                         <i class="fas fa-check-circle text-4xl text-green-400 mb-2"></i>
-                        <p class="text-slate-200 text-sm font-medium truncate">${file.name}</p>
-                        <p class="text-xs text-green-400 mt-1">✓ Uploaded successfully | MD5: ${data.evidence.md5_hash}</p>
+                        <p class="text-slate-200 text-sm font-medium truncate">${escapeHtml(file.name)}</p>
+                        <p class="text-xs text-green-400 mt-1">✓ Uploaded successfully | MD5: ${escapeHtml(data.evidence.md5_hash)}</p>
                         <p class="text-[10px] text-slate-400 mt-1">Click to upload another evidence file</p>
                     `;
 
@@ -1277,7 +1294,7 @@
                         <input type="file" id="fileInput" class="hidden" accept="*/*" onchange="uploadEvidence(this.files[0])">
                         <i class="fas fa-exclamation-triangle text-4xl text-red-400 mb-2"></i>
                         <p class="text-sm font-medium text-red-400">Upload failed</p>
-                        <p class="text-xs text-red-300">${data.error || 'Unknown error'}</p>
+                        <p class="text-xs text-red-300">${escapeHtml(data.error || 'Unknown error')}</p>
                     `;
                 }
             } catch (err) {
@@ -1285,7 +1302,7 @@
                     <input type="file" id="fileInput" class="hidden" accept="*/*" onchange="uploadEvidence(this.files[0])">
                     <i class="fas fa-exclamation-triangle text-4xl text-red-400 mb-2"></i>
                     <p class="text-sm font-medium text-red-400">Upload error</p>
-                    <p class="text-xs text-red-300">${err.message}</p>
+                    <p class="text-xs text-red-300">${escapeHtml(err.message)}</p>
                 `;
             }
         }
@@ -1310,13 +1327,14 @@
                 }
                 container.innerHTML = data.evidence.map(ev => `
                     <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border hover:border-blue-300 cursor-pointer"
-                         onclick="selectEvidence('${ev.id}', '${ev.original_filename}')">
+                         data-id="${escapeHtml(ev.id)}" data-name="${escapeHtml(ev.original_filename)}"
+                         onclick="selectEvidence(this.dataset.id, this.dataset.name)">
                         <div class="flex items-center space-x-3">
                             <i class="fas fa-file text-blue-400 text-xl"></i>
                             <div>
-                                <p class="font-medium text-sm text-gray-800">${ev.original_filename}</p>
-                                <p class="text-xs text-gray-500">${ev.file_size_human || formatBytes(ev.file_size || 0)} | MD5: ${(ev.md5_hash||'').substring(0,12)}...</p>
-                                <p class="text-xs text-gray-400">Uploaded: ${ev.uploaded_at ? new Date(ev.uploaded_at.endsWith('Z') ? ev.uploaded_at : ev.uploaded_at + 'Z').toLocaleString() : 'Unknown'}</p>
+                                <p class="font-medium text-sm text-gray-800">${escapeHtml(ev.original_filename)}</p>
+                                <p class="text-xs text-gray-500">${escapeHtml(ev.file_size_human || formatBytes(ev.file_size || 0))} | MD5: ${escapeHtml((ev.md5_hash||'').substring(0,12))}...</p>
+                                <p class="text-xs text-gray-400">Uploaded: ${ev.uploaded_at ? escapeHtml(new Date(ev.uploaded_at.endsWith('Z') ? ev.uploaded_at : ev.uploaded_at + 'Z').toLocaleString()) : 'Unknown'}</p>
                             </div>
                         </div>
                         <div class="flex flex-col items-end space-y-1">
@@ -1324,13 +1342,15 @@
                                 ev.analysis_status === 'completed'
                                     ? 'bg-green-100 text-green-700'
                                     : 'bg-yellow-100 text-yellow-700'
-                            }">${ev.analysis_status || 'pending'}</span>
+                            }">${escapeHtml(ev.analysis_status || 'pending')}</span>
                             <div class="flex space-x-1">
-                                <button onclick="event.stopPropagation(); openHexViewer('${ev.id}', '${ev.original_filename}')"
+                                <button data-id="${escapeHtml(ev.id)}" data-name="${escapeHtml(ev.original_filename)}"
+                                        onclick="event.stopPropagation(); openHexViewer(this.dataset.id, this.dataset.name)"
                                         class="text-xs bg-slate-700 text-green-400 px-2 py-1 rounded hover:bg-slate-800">
                                     <i class="fas fa-terminal mr-1"></i>Hex
                                 </button>
-                                <button onclick="event.stopPropagation(); runRealCarving('${ev.id}')"
+                                <button data-id="${escapeHtml(ev.id)}"
+                                        onclick="event.stopPropagation(); runRealCarving(this.dataset.id)"
                                         class="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700">
                                     <i class="fas fa-cut mr-1"></i>Carve
                                 </button>
@@ -1358,14 +1378,14 @@
                 const data = await res.json();
                 if (data.success) {
                     container.innerHTML = data.hex_lines.map(line => `
-                        <div><span class="text-yellow-400 mr-3">${line.address}</span> <span class="text-green-400 mr-4">${line.hex}</span> <span class="text-cyan-300">|${line.ascii}|</span></div>
+                        <div><span class="text-yellow-400 mr-3">${escapeHtml(line.address)}</span> <span class="text-green-400 mr-4">${escapeHtml(line.hex)}</span> <span class="text-cyan-300">|${escapeHtml(line.ascii)}|</span></div>
                     `).join('');
                     document.getElementById('hexMeta').textContent = `File Size: ${data.file_size} bytes | Rendered Bytes: ${data.offset} to ${data.offset + data.length}`;
                 } else {
-                    container.innerHTML = `<span class="text-red-400">Failed to load hex stream: ${data.error}</span>`;
+                    container.innerHTML = `<span class="text-red-400">Failed to load hex stream: ${escapeHtml(data.error)}</span>`;
                 }
             } catch(e) {
-                container.innerHTML = `<span class="text-red-400">Error: ${e.message}</span>`;
+                container.innerHTML = `<span class="text-red-400">Error: ${escapeHtml(e.message)}</span>`;
             }
         }
 
@@ -1409,10 +1429,10 @@
                                     <tbody class="divide-y divide-slate-800">
                                         ${(data.leaderboard || []).map(row => `
                                             <tr class="hover:bg-slate-800/40">
-                                                <td class="p-1.5 text-center font-bold text-yellow-400">#${row.rank}</td>
-                                                <td class="p-1.5 font-medium text-white">${row.user}</td>
-                                                <td class="p-1.5 text-center font-mono text-[10px] text-cyan-300">${row.badges}</td>
-                                                <td class="p-1.5 text-right font-bold text-green-400">${row.score} pts</td>
+                                                <td class="p-1.5 text-center font-bold text-yellow-400">#${escapeHtml(row.rank)}</td>
+                                                <td class="p-1.5 font-medium text-white">${escapeHtml(row.user)}</td>
+                                                <td class="p-1.5 text-center font-mono text-[10px] text-cyan-300">${escapeHtml(row.badges)}</td>
+                                                <td class="p-1.5 text-right font-bold text-green-400">${escapeHtml(row.score)} pts</td>
                                             </tr>
                                         `).join('')}
                                     </tbody>
@@ -1427,21 +1447,21 @@
                     html += data.scenarios.map(sc => `
                         <div class="bg-slate-800 p-4 rounded-lg border border-slate-700 mb-3">
                             <div class="flex justify-between items-center mb-2">
-                                <h4 class="text-white font-bold text-sm">${sc.title}</h4>
-                                <span class="text-xs px-2 py-1 bg-yellow-900 text-yellow-300 rounded font-bold">+${sc.points} pts</span>
+                                <h4 class="text-white font-bold text-sm">${escapeHtml(sc.title)}</h4>
+                                <span class="text-xs px-2 py-1 bg-yellow-900 text-yellow-300 rounded font-bold">+${escapeHtml(sc.points)} pts</span>
                             </div>
-                            <p class="text-slate-300 text-xs mb-2">${sc.description}</p>
-                            <p class="text-slate-400 text-xs italic mb-2">💡 Hint: ${sc.hint}</p>
+                            <p class="text-slate-300 text-xs mb-2">${escapeHtml(sc.description)}</p>
+                            <p class="text-slate-400 text-xs italic mb-2">💡 Hint: ${escapeHtml(sc.hint)}</p>
 
                             <div class="mb-3">
-                                <a href="/api/ctf/download/${sc.id}" target="_blank" class="inline-flex items-center text-xs bg-slate-700 hover:bg-slate-600 text-cyan-300 px-3 py-1 rounded border border-slate-600">
-                                    <i class="fas fa-download mr-1.5"></i> Download Challenge File (${sc.file_name})
+                                <a href="/api/ctf/download/${escapeHtml(sc.id)}" target="_blank" class="inline-flex items-center text-xs bg-slate-700 hover:bg-slate-600 text-cyan-300 px-3 py-1 rounded border border-slate-600">
+                                    <i class="fas fa-download mr-1.5"></i> Download Challenge File (${escapeHtml(sc.file_name)})
                                 </a>
                             </div>
 
                             <div class="flex space-x-2">
-                                <input type="text" id="flag_${sc.id}" placeholder="FLAG{...}" class="bg-slate-900 border border-slate-700 text-white text-xs px-3 py-1.5 rounded flex-grow">
-                                <button onclick="submitCtfFlag('${sc.id}')" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-4 py-1.5 rounded font-medium">Submit Flag</button>
+                                <input type="text" id="flag_${escapeHtml(sc.id)}" placeholder="FLAG{...}" class="bg-slate-900 border border-slate-700 text-white text-xs px-3 py-1.5 rounded flex-grow">
+                                <button data-id="${escapeHtml(sc.id)}" onclick="submitCtfFlag(this.dataset.id)" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-4 py-1.5 rounded font-medium">Submit Flag</button>
                             </div>
                         </div>
                     `).join('');
@@ -1449,7 +1469,7 @@
                     listEl.innerHTML = html;
                 }
             } catch(e) {
-                listEl.innerHTML = `<p class="text-red-400 text-sm">Failed to load CTF scenarios: ${e.message}</p>`;
+                listEl.innerHTML = `<p class="text-red-400 text-sm">Failed to load CTF scenarios: ${escapeHtml(e.message)}</p>`;
             }
         }
 
@@ -1460,7 +1480,7 @@
             try {
                 const res = await fetch('/api/ctf/submit', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ scenario_id: scenarioId, flag: flag })
                 });
                 const data = await res.json();
@@ -1500,21 +1520,21 @@
                             <tbody class="divide-y divide-slate-800">
                                 ${data.logs.map(log => `
                                     <tr class="hover:bg-slate-800/50">
-                                        <td class="p-2 font-mono text-slate-400">${log.timestamp ? new Date(log.timestamp.endsWith('Z') ? log.timestamp : log.timestamp + 'Z').toLocaleString() : ''}</td>
-                                        <td class="p-2 font-medium text-blue-300">${log.user || log.username || 'Forensic Examiner'}</td>
-                                        <td class="p-2 font-bold text-green-400">${log.action}</td>
-                                        <td class="p-2">${log.resource_type || ''} ${log.resource_id ? '(' + log.resource_id + ')' : ''}</td>
-                                        <td class="p-2 font-mono text-slate-400">${log.ip_address || '127.0.0.1'}</td>
+                                        <td class="p-2 font-mono text-slate-400">${log.timestamp ? escapeHtml(new Date(log.timestamp.endsWith('Z') ? log.timestamp : log.timestamp + 'Z').toLocaleString()) : ''}</td>
+                                        <td class="p-2 font-medium text-blue-300">${escapeHtml(log.user || log.username || 'Forensic Examiner')}</td>
+                                        <td class="p-2 font-bold text-green-400">${escapeHtml(log.action)}</td>
+                                        <td class="p-2">${escapeHtml(log.resource_type || '')} ${log.resource_id ? '(' + escapeHtml(log.resource_id) + ')' : ''}</td>
+                                        <td class="p-2 font-mono text-slate-400">${escapeHtml(log.ip_address || '127.0.0.1')}</td>
                                     </tr>
                                 `).join('')}
                             </tbody>
                         </table>
                     `;
                 } else {
-                    container.innerHTML = `<p class="text-amber-400 text-center py-4">${data.error || 'Access restricted (Admin only)'}</p>`;
+                    container.innerHTML = `<p class="text-amber-400 text-center py-4">${escapeHtml(data.error || 'Access restricted (Admin only)')}</p>`;
                 }
             } catch(e) {
-                container.innerHTML = `<p class="text-red-400 text-center py-4">Error loading audit trail: ${e.message}</p>`;
+                container.innerHTML = `<p class="text-red-400 text-center py-4">Error loading audit trail: ${escapeHtml(e.message)}</p>`;
             }
         }
 
@@ -1552,7 +1572,7 @@
             try {
                 const res = await fetch('/api/carve', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ evidence_id: evidenceId })
                 });
                 const data = await res.json();
@@ -1571,8 +1591,9 @@
                         outputEl.innerHTML += '<div class="text-gray-400 text-xs">This is normal for plain text or data files with no embedded JPEG/PNG/PDF/ZIP signatures.</div>';
                     } else {
                         carved.forEach(f => {
-                            const links = f.download_url ? ` <a href="${f.download_url}?download=0" target="_blank" class="underline text-cyan-300 ml-2">[View]</a> <a href="${f.download_url}?download=1" class="underline text-yellow-300 ml-1">[Download]</a>` : '';
-                            outputEl.innerHTML += `<div class="carved-item text-green-300">✓ Found ${f.type}: offset 0x${f.offset_start.toString(16).toUpperCase()} size=${f.size_human}${links}</div>`;
+                            const dlUrl = f.download_url ? escapeHtml(f.download_url) : '';
+                            const links = dlUrl ? ` <a href="${dlUrl}?download=0" target="_blank" class="underline text-cyan-300 ml-2">[View]</a> <a href="${dlUrl}?download=1" class="underline text-yellow-300 ml-1">[Download]</a>` : '';
+                            outputEl.innerHTML += `<div class="carved-item text-green-300">✓ Found ${escapeHtml(f.type)}: offset 0x${f.offset_start.toString(16).toUpperCase()} size=${escapeHtml(f.size_human)}${links}</div>`;
                         });
                     }
                     const noCarvEl = document.getElementById('noCarvingPanel');
@@ -1588,10 +1609,10 @@
 
                     loadDashboardStats();
                 } else {
-                    outputEl.innerHTML = `<div class="text-red-400">✗ Error: ${data.error}</div>`;
+                    outputEl.innerHTML = `<div class="text-red-400">✗ Error: ${escapeHtml(data.error)}</div>`;
                 }
             } catch(e) {
-                outputEl.innerHTML = `<div class="text-red-400">✗ Request failed: ${e.message}</div>`;
+                outputEl.innerHTML = `<div class="text-red-400">✗ Request failed: ${escapeHtml(e.message)}</div>`;
             }
         }
 
@@ -1604,7 +1625,7 @@
             try {
                 const res = await fetch('/api/cases', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ name, case_type, description: desc })
                 });
 
@@ -1652,7 +1673,7 @@
                 const sel = document.getElementById('pluginSelect');
                 if (data.success && sel) {
                     sel.innerHTML = Object.keys(data.plugins).map(name =>
-                        `<option value="${name}">${name}</option>`
+                        `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`
                     ).join('');
                 }
             } catch(e) {}
@@ -1669,7 +1690,7 @@
                 const options = expectedHash ? { expected_hash: expectedHash } : {};
                 const res = await fetch('/api/analyze', {
                     method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
+                    headers: {'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfToken()},
                     body: JSON.stringify({ evidence_id: evId, plugin_name: pluginName, options })
                 });
                 const data = await res.json();

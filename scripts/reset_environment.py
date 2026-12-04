@@ -20,7 +20,7 @@ def reset_all():
             # Wipe table records
             cursor.execute("DELETE FROM evidence;")
             cursor.execute("DELETE FROM cases;")
-            cursor.execute("DELETE FROM audit_log;")
+            cursor.execute("DELETE FROM audit_logs;")
             conn.commit()
             conn.close()
             print("[OK] Wiped all cases, evidence metadata, and audit logs from database.")
@@ -32,8 +32,8 @@ def reset_all():
     if os.path.exists(evidence_dir):
         for item in os.listdir(evidence_dir):
             item_path = os.path.join(evidence_dir, item)
-            if item == 'ctf':
-                continue  # Preserve CTF challenge files
+            if item in ('ctf', 'samples'):
+                continue  # Preserve CTF and sample challenge files
             try:
                 if os.path.isfile(item_path):
                     os.remove(item_path)

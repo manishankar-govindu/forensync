@@ -36,6 +36,7 @@ class TestForenSyncE2E(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertTrue(data['success'])
+        csrf_headers = {'X-CSRF-Token': data['csrf_token']}
 
         # 2. Check Auth Status
         res = self.client.get('/api/auth/me')
@@ -46,7 +47,7 @@ class TestForenSyncE2E(unittest.TestCase):
         res = self.client.post('/api/cases', json={
             'name': 'Cyber Heist Case 2026',
             'description': 'Investigating suspicious drive image'
-        })
+        }, headers=csrf_headers)
         self.assertEqual(res.status_code, 201)
         case_data = res.get_json()['case']
         case_id = case_data['id']
@@ -64,7 +65,7 @@ class TestForenSyncE2E(unittest.TestCase):
             res = self.client.post('/api/upload', data={
                 'case_id': case_id,
                 'file': (f, 'evidence_image.bin')
-            })
+            }, headers=csrf_headers)
         self.assertEqual(res.status_code, 201)
         ev_data = res.get_json()['evidence']
         ev_id = ev_data['id']
@@ -77,7 +78,7 @@ class TestForenSyncE2E(unittest.TestCase):
         self.assertEqual(res.get_json()['total'], 1)
 
         # 6. Run File Carver
-        res = self.client.post('/api/carve', json={'evidence_id': ev_id})
+        res = self.client.post('/api/carve', json={'evidence_id': ev_id}, headers=csrf_headers)
         self.assertEqual(res.status_code, 200)
         carve_res = res.get_json()
         self.assertTrue(carve_res['success'])
@@ -87,7 +88,7 @@ class TestForenSyncE2E(unittest.TestCase):
         res = self.client.post('/api/analyze', json={
             'evidence_id': ev_id,
             'plugin_name': 'Hash Verifier'
-        })
+        }, headers=csrf_headers)
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.get_json()['success'])
 
@@ -107,7 +108,7 @@ class TestForenSyncE2E(unittest.TestCase):
         self.assertTrue(res.get_json()['success'])
 
         # 11. Test Async Background Worker Carving Queue
-        res = self.client.post('/api/carve', json={'evidence_id': ev_id, 'async': True})
+        res = self.client.post('/api/carve', json={'evidence_id': ev_id, 'async': True}, headers=csrf_headers)
         self.assertEqual(res.status_code, 200)
         async_data = res.get_json()
         self.assertTrue(async_data['success'])
@@ -120,7 +121,7 @@ class TestForenSyncE2E(unittest.TestCase):
         self.assertTrue(res.get_json()['success'])
 
         # 12. Test Subprocess CLI Execution Route (with graceful fallback)
-        res = self.client.post('/api/tools/run-cli', json={'tool': 'foremost', 'target_file': test_file_path})
+        res = self.client.post('/api/tools/run-cli', json={'tool': 'foremost', 'target_file': test_file_path}, headers=csrf_headers)
         self.assertEqual(res.status_code, 200)
         self.assertIn('cli_available', res.get_json())
 
