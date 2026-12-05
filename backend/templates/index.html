@@ -71,7 +71,7 @@
     <div class="container mx-auto px-6 py-6">
 
         <!-- Stats Dashboard -->
-        <div class="grid grid-cols-1 md:grid-cols-6 gap-4 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
             <div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-blue-500">
                 <p class="text-xs text-gray-500 uppercase font-bold">Cases</p>
                 <p class="text-2xl font-bold text-gray-800" id="statCases">0</p>
@@ -87,14 +87,6 @@
             <div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-orange-500">
                 <p class="text-xs text-gray-500 uppercase font-bold">Artifacts Found</p>
                 <p class="text-2xl font-bold text-gray-800" id="statArtifacts">0</p>
-            </div>
-            <div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-red-500">
-                <p class="text-xs text-gray-500 uppercase font-bold">Deleted Recovered</p>
-                <p class="text-2xl font-bold text-gray-800" id="statDeleted">0</p>
-            </div>
-            <div class="bg-white rounded-lg shadow-sm p-4 border-l-4 border-yellow-500">
-                <p class="text-xs text-gray-500 uppercase font-bold">Keywords Hit</p>
-                <p class="text-2xl font-bold text-gray-800" id="statKeywords">0</p>
             </div>
         </div>
 
@@ -766,7 +758,7 @@
     <script>
         let currentTool = null;
         let currentEvidence = null;
-        let stats = { cases: 0, evidence: 0, carved: 0, artifacts: 0, deleted: 0, keywords: 0 };
+        let stats = { cases: 0, evidence: 0, carved: 0, artifacts: 0 };
         function getCsrfToken() {
             const el = document.querySelector('meta[name="csrf-token"]');
             return el ? el.getAttribute('content') : '';
