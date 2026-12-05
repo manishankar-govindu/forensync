@@ -14,9 +14,14 @@ import hashlib
 import json
 import threading
 
+# Project root path & database setup
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_PATH = os.path.join(BASE_DIR, 'instance', 'forensync.db')
+os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+
 # Create Flask application
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///../instance/forensync.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DB_PATH}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
@@ -62,7 +67,6 @@ def add_security_headers(response):
 app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024 * 1024  # 10GB max upload
 
 # Folder paths
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UPLOAD_FOLDER = os.path.join(BASE_DIR, 'evidence')
 REPORT_FOLDER = os.path.join(BASE_DIR, 'reports')
 

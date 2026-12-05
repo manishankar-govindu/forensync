@@ -58,14 +58,15 @@ venv.bak/
 
 # Project specific ignores
 instance/*.db
+instance/tasks.json
 !instance/.gitkeep
 evidence/*
 !evidence/.gitkeep
-!evidence/samples/
 reports/*
 !reports/.gitkeep
 .env
 .dist/
+backend/instance/*.db
 
 # IDE & OS files
 .vscode/
@@ -73,9 +74,3 @@ reports/*
 .DS_Store
 Thumbs.db
 desktop.ini
-.env 
-instance/forensync.db 
-evidence/* 
-reports/* 
-instance/tasks.json 
-backend/instance/forensync.db 
