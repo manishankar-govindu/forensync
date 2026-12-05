@@ -84,7 +84,10 @@ python tests/test_plugins.py
 # 2. End-to-End Investigation Workflow (Login -> Case -> Ingest -> Carve -> Report)
 python tests/test_e2e.py
 
-# 3. Live Tool Precision Verification (Disk dump carving accuracy check)
+# 3. Security, RBAC, CSRF, Path Traversal & Chunk Boundary Tests (8 Tests)
+python tests/test_security.py
+
+# 4. Live Tool Precision Verification (Disk dump carving accuracy check)
 python tests/verify_tools.py
 ```
 
@@ -113,9 +116,9 @@ forensync/
 │       ├── index.html             # Investigator Web Dashboard
 │       └── login.html             # Login Portal
 ├── docs/                          # Project Documentation & Architecture Guides
-├── frontend/                      # Frontend UI assets and templates
 ├── plugins/
 │   ├── disk/
+│   │   ├── bulk_extractor_plugin.py # PII & Pattern Extractor (4MB chunked)
 │   │   ├── carver_plugin.py       # Signature-based File Carver
 │   │   ├── imaging_plugin.py      # Disk Imaging Helper
 │   │   └── disk_structure_plugin.py # Disk Structure Analyzer
@@ -134,15 +137,13 @@ forensync/
 ├── scripts/
 │   ├── generate_sample_evidence.py# Synthetic Forensic Image Generator
 │   ├── generate_ctf_challenges.py # CTF Scenario Generator
-│   ├── clean_whitespace.py        # Repository Whitespace Normalizer
 │   ├── inspect_db.py              # SQLite Record Inspector
 │   └── reset_environment.py       # Workspace Reset Helper
-├── templates/                     # Base HTML Layout Templates
 ├── tests/
 │   ├── test_plugins.py            # Plugin Unit Test Suite (45 Tests)
 │   ├── test_e2e.py                # End-to-End Workflow Test Suite
+│   ├── test_security.py           # Security & Boundary Test Suite (8 Tests)
 │   └── verify_tools.py            # Live Precision Verification
-├── utils/                         # Forensic Calculation & String Utilities
 ├── docker-compose.yml             # Container Orchestration
 ├── Dockerfile                     # Container Build Specification
 ├── requirements.txt               # Python Dependencies
