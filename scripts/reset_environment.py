@@ -22,12 +22,22 @@ def reset_all():
             cursor.execute("DELETE FROM cases;")
             cursor.execute("DELETE FROM audit_logs;")
             conn.commit()
+            cursor.execute("PRAGMA wal_checkpoint(TRUNCATE);")
             conn.close()
             print("[OK] Wiped all cases, evidence metadata, and audit logs from database.")
         except Exception as e:
             print(f"[WARN] Error clearing database tables: {e}")
 
-    # 2. Clear evidence directory (except CTF challenge folder)
+    # 2. Clear instance/tasks.json
+    tasks_file = os.path.join(BASE_DIR, 'instance', 'tasks.json')
+    if os.path.isfile(tasks_file):
+        try:
+            os.remove(tasks_file)
+            print("[OK] Removed instance/tasks.json.")
+        except Exception as e:
+            print(f"[WARN] Could not remove tasks.json: {e}")
+
+    # 3. Clear evidence directory (except CTF challenge folder)
     evidence_dir = os.path.join(BASE_DIR, 'evidence')
     if os.path.exists(evidence_dir):
         for item in os.listdir(evidence_dir):

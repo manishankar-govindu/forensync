@@ -681,6 +681,23 @@
                 '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
             }[ch]));
         }
+        function formatTimestampIST(isoStr) {
+            if (!isoStr) return 'Unknown';
+            const raw = String(isoStr).trim();
+            const normalized = (raw.endsWith('Z') || /[+-]\d{2}:\d{2}$/.test(raw)) ? raw : raw + 'Z';
+            const dt = new Date(normalized);
+            if (isNaN(dt.getTime())) return raw;
+            return dt.toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: 'numeric',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            }).replace(/\b(am|pm)\b/i, m => m.toUpperCase()) + ' IST';
+        }
         // Load real stats from backend — orchestrates /api/status, /api/cases, /api/evidence, /api/stats
         async function loadDashboardStats() {
             await Promise.all([
@@ -871,7 +888,7 @@
             const stats = document.getElementById('foremostStats');
             const evId = window._lastEvidenceId || currentEvidenceId;
 
-            output.innerHTML = `<div class="text-gray-500"># Foremost v1.5.7 started at ${new Date().toLocaleString()}</div>`;
+            output.innerHTML = `<div class="text-gray-500"># Foremost v1.5.7 started at ${escapeHtml(formatTimestampIST(new Date().toISOString()))}</div>`;
             stats.classList.remove('hidden');
 
             if (!evId) {
@@ -1237,7 +1254,7 @@
                             <div>
                                 <p class="font-medium text-sm text-gray-800">${escapeHtml(ev.original_filename)}</p>
                                 <p class="text-xs text-gray-500">${escapeHtml(ev.file_size_human || formatBytes(ev.file_size || 0))} | MD5: ${escapeHtml((ev.md5_hash||'').substring(0,12))}...</p>
-                                <p class="text-xs text-gray-400">Uploaded: ${ev.uploaded_at ? escapeHtml(new Date(ev.uploaded_at.endsWith('Z') ? ev.uploaded_at : ev.uploaded_at + 'Z').toLocaleString()) : 'Unknown'}</p>
+                                <p class="text-xs text-gray-400">Uploaded: ${ev.uploaded_at ? escapeHtml(formatTimestampIST(ev.uploaded_at)) : 'Unknown'}</p>
                             </div>
                         </div>
                         <div class="flex flex-col items-end space-y-1">
@@ -1423,7 +1440,7 @@
                             <tbody class="divide-y divide-slate-800">
                                 ${data.logs.map(log => `
                                     <tr class="hover:bg-slate-800/50">
-                                        <td class="p-2 font-mono text-slate-400">${log.timestamp ? escapeHtml(new Date(log.timestamp.endsWith('Z') ? log.timestamp : log.timestamp + 'Z').toLocaleString()) : ''}</td>
+                                        <td class="p-2 font-mono text-slate-400">${log.timestamp ? escapeHtml(formatTimestampIST(log.timestamp)) : ''}</td>
                                         <td class="p-2 font-medium text-blue-300">${escapeHtml(log.user || log.username || 'Forensic Examiner')}</td>
                                         <td class="p-2 font-bold text-green-400">${escapeHtml(log.action)}</td>
                                         <td class="p-2">${escapeHtml(log.resource_type || '')} ${log.resource_id ? '(' + escapeHtml(log.resource_id) + ')' : ''}</td>

@@ -16,7 +16,7 @@ import threading
 
 # Project root path & database setup
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DB_PATH = os.path.join(BASE_DIR, 'instance', 'forensync.db')
+DB_PATH = os.environ.get('FORENSYNC_DB_PATH') or os.path.join(BASE_DIR, 'instance', 'forensync.db')
 os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
 
 # Create Flask application
@@ -78,8 +78,8 @@ def add_security_headers(response):
 app.config['MAX_CONTENT_LENGTH'] = 10 * 1024 * 1024 * 1024  # 10GB max upload
 
 # Folder paths
-UPLOAD_FOLDER = os.path.join(BASE_DIR, 'evidence')
-REPORT_FOLDER = os.path.join(BASE_DIR, 'reports')
+UPLOAD_FOLDER = os.environ.get('FORENSYNC_UPLOAD_FOLDER') or os.path.join(BASE_DIR, 'evidence')
+REPORT_FOLDER = os.environ.get('FORENSYNC_REPORT_FOLDER') or os.path.join(BASE_DIR, 'reports')
 
 # Create folders
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -743,7 +743,7 @@ try:
     # Background task tracking store with thread lock safety & JSON file persistence
     async_tasks = {}
     tasks_lock = threading.Lock()
-    TASKS_FILE = os.path.join(BASE_DIR, 'instance', 'tasks.json')
+    TASKS_FILE = os.environ.get('FORENSYNC_TASKS_FILE') or os.path.join(BASE_DIR, 'instance', 'tasks.json')
 
     def save_tasks_to_file():
         """Save async_tasks dictionary to instance/tasks.json for persistence across server restarts."""
@@ -1227,8 +1227,24 @@ def reset_workspace_api():
         except Exception:
             pass
         db.session.commit()
+        try:
+            db.session.execute(db.text('PRAGMA wal_checkpoint(TRUNCATE);'))
+            db.session.commit()
+        except Exception:
+            pass
 
-        # 2. Clear evidence directory (preserve ctf and samples)
+        # 2. Clear background task store and instance/tasks.json
+        if 'async_tasks' in globals() and 'tasks_lock' in globals():
+            with tasks_lock:
+                async_tasks.clear()
+        tasks_file_path = os.environ.get('FORENSYNC_TASKS_FILE') or os.path.join(BASE_DIR, 'instance', 'tasks.json')
+        if os.path.isfile(tasks_file_path):
+            try:
+                os.remove(tasks_file_path)
+            except Exception:
+                pass
+
+        # 3. Clear evidence directory (preserve ctf and samples)
         if os.path.exists(UPLOAD_FOLDER):
             for item in os.listdir(UPLOAD_FOLDER):
                 if item in ('ctf', 'samples'):

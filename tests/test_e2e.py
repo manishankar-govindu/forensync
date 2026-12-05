@@ -1,31 +1,58 @@
 # test_e2e.py - End-to-End Test Suite for ForenSync Platform
+import atexit
 import os
+import shutil
 import sys
 import json
+import time
 import unittest
 import tempfile
+
+_E2E_TMP_ROOT = tempfile.mkdtemp(prefix='forensync_e2e_')
+os.environ['FORENSYNC_DB_PATH'] = os.path.join(_E2E_TMP_ROOT, 'test_e2e.db')
+os.environ['FORENSYNC_UPLOAD_FOLDER'] = os.path.join(_E2E_TMP_ROOT, 'evidence')
+os.environ['FORENSYNC_REPORT_FOLDER'] = os.path.join(_E2E_TMP_ROOT, 'reports')
+os.environ['FORENSYNC_TASKS_FILE'] = os.path.join(_E2E_TMP_ROOT, 'tasks.json')
+os.environ['ADMIN_PASSWORD'] = 'admin123'
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'backend'))
 
 from backend.app import app, db, init_db, User, Case, Evidence, AuditLog
 
+
+def _cleanup_e2e_tmp():
+    try:
+        with app.app_context():
+            db.session.remove()
+            db.engine.dispose()
+    except Exception:
+        pass
+    shutil.rmtree(_E2E_TMP_ROOT, ignore_errors=True)
+
+
+atexit.register(_cleanup_e2e_tmp)
+
+
 class TestForenSyncE2E(unittest.TestCase):
 
     def setUp(self):
         app.config['TESTING'] = True
-        app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///:memory:'
         app.config['SECRET_KEY'] = 'test-secret-key'
         self.client = app.test_client()
 
         with app.app_context():
             init_db(app)
+            self.assertIn('test_e2e.db', str(db.engine.url))
 
         self.temp_dir = tempfile.mkdtemp()
 
     def tearDown(self):
-        import shutil
         shutil.rmtree(self.temp_dir, ignore_errors=True)
+        with app.app_context():
+            db.session.remove()
+            db.engine.dispose()
+        shutil.rmtree(_E2E_TMP_ROOT, ignore_errors=True)
 
     def test_full_investigation_workflow(self):
         # 1. Login

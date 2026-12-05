@@ -6,7 +6,40 @@
 import os
 import html
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+
+IST_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def _format_ist(value):
+    """Convert a UTC ISO-8601 string or datetime into an IST display string."""
+    if not value:
+        return 'N/A'
+    if isinstance(value, str):
+        text = value.strip()
+        if not text or text == 'N/A':
+            return 'N/A'
+        try:
+            if text.endswith('Z'):
+                text = text[:-1] + '+00:00'
+            dt = datetime.fromisoformat(text)
+        except ValueError:
+            return value
+    elif isinstance(value, datetime):
+        dt = value
+    else:
+        return str(value)
+
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    ist_dt = dt.astimezone(IST_TZ)
+    hour_12 = ist_dt.strftime('%I').lstrip('0') or '12'
+    return '{0}, {1}:{2} {3} IST'.format(
+        ist_dt.strftime('%d/%m/%Y'),
+        hour_12,
+        ist_dt.strftime('%M:%S'),
+        ist_dt.strftime('%p')
+    )
 
 
 # =============================================================================
@@ -106,7 +139,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
             file_size_human=esc(ev.get('file_size_human', 'N/A')),
             md5_hash=esc(ev.get('md5_hash', 'N/A')),
             sha256_hash=esc(ev.get('sha256_hash', 'N/A')),
-            uploaded_at=esc(ev.get('uploaded_at', 'N/A')),
+            uploaded_at=esc(_format_ist(ev.get('uploaded_at'))),
             analysis_badge=analysis_badge
         )
 
@@ -120,7 +153,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
             <td>{resource_type}</td>
             <td>{resource_id}</td>
         </tr>'''.format(
-            timestamp=esc(log.get('timestamp', '')),
+            timestamp=esc(_format_ist(log.get('timestamp')) if log.get('timestamp') else ''),
             action=esc(log.get('action', '')),
             resource_type=esc(log.get('resource_type', '')),
             resource_id=esc(log.get('resource_id', ''))
@@ -156,7 +189,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
     if not findings_html:
         findings_html = '<p style="color:#aaa;">No analysis or carving findings recorded yet.</p>'
 
-    generated_at = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
+    generated_at = _format_ist(datetime.now(IST_TZ))
 
     html_content = '''<!DOCTYPE html>
 <html lang="en">
@@ -426,7 +459,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
         case_status=esc(str(case_data.get('status', 'N/A')).upper()),
         case_priority=esc(str(case_data.get('priority', 'N/A')).upper()),
         case_type=esc(case_data.get('case_type', 'N/A') or 'N/A'),
-        case_created_at=esc(case_data.get('created_at', 'N/A')),
+        case_created_at=esc(_format_ist(case_data.get('created_at'))),
         case_description=esc(case_data.get('description', '') or 'No description provided.'),
         generated_at=esc(generated_at),
         evidence_count=len(evidence_dicts),
@@ -441,7 +474,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
 
     report_filename = 'forensync_report_{0}_{1}.html'.format(
         case_data.get('case_number', 'unknown').replace('-', '_'),
-        datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+        datetime.now(IST_TZ).strftime('%Y%m%d_%H%M%S')
     )
     report_path = os.path.join(output_dir, report_filename)
     with open(report_path, 'w', encoding='utf-8') as f:
@@ -495,7 +528,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
 
     report_filename = 'forensync_report_{0}_{1}.pdf'.format(
         case_data.get('case_number', 'unknown').replace('-', '_'),
-        datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+        datetime.now(IST_TZ).strftime('%Y%m%d_%H%M%S')
     )
     report_path = os.path.join(output_dir, report_filename)
 
@@ -536,7 +569,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
     story.append(Paragraph(
         'Case: {0} | Generated: {1}'.format(
             case_data.get('case_number', 'N/A'),
-            datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
+            _format_ist(datetime.now(IST_TZ))
         ),
         small_style
     ))
@@ -552,7 +585,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
         ['Status', str(case_data.get('status', 'N/A')).upper()],
         ['Priority', str(case_data.get('priority', 'N/A')).upper()],
         ['Case Type', str(case_data.get('case_type', 'N/A') or 'N/A')],
-        ['Created At', str(case_data.get('created_at', 'N/A'))],
+        ['Created At', _format_ist(case_data.get('created_at'))],
         ['Description', str(case_data.get('description', '') or 'N/A')],
     ]
     case_table = Table(case_table_data, colWidths=[5 * cm, 12 * cm])
@@ -583,13 +616,13 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
             str(ev.get('original_filename', 'N/A'))[:40],
             str(ev.get('file_size_human', 'N/A')),
             str(ev.get('md5_hash', 'N/A'))[:20] + '...' if ev.get('md5_hash') else 'N/A',
-            str(ev.get('uploaded_at', 'N/A'))[:19],
+            _format_ist(ev.get('uploaded_at')),
             str(ev.get('analysis_status', 'pending')).upper()
         ])
     if len(ev_rows) == 1:
         ev_rows.append(['No evidence uploaded yet', '', '', '', ''])
 
-    ev_table = Table(ev_rows, colWidths=[5 * cm, 2 * cm, 4 * cm, 4 * cm, 2 * cm])
+    ev_table = Table(ev_rows, colWidths=[4.5 * cm, 2 * cm, 3.5 * cm, 5 * cm, 2 * cm])
     ev_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), dark_blue),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -650,7 +683,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
     audit_rows_data = [audit_header]
     for log in log_dicts[-30:]:
         audit_rows_data.append([
-            str(log.get('timestamp', ''))[:19],
+            _format_ist(log.get('timestamp')) if log.get('timestamp') else '',
             str(log.get('action', '')),
             str(log.get('resource_type', '') or ''),
             str(log.get('resource_id', '') or '')[:20]
@@ -659,7 +692,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
         audit_rows_data.append(['No audit events yet', '', '', ''])
 
     audit_table = Table(
-        audit_rows_data, colWidths=[4.5 * cm, 3.5 * cm, 4 * cm, 5 * cm]
+        audit_rows_data, colWidths=[5 * cm, 3.5 * cm, 3.5 * cm, 5 * cm]
     )
     audit_table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), dark_blue),
@@ -699,16 +732,30 @@ def generate_json_report(case, evidence_list, audit_logs, output_dir):
     """
     os.makedirs(output_dir, exist_ok=True)
 
-    case_data = case.to_dict() if hasattr(case, 'to_dict') else case
-    evidence_dicts = [
-        e.to_dict() if hasattr(e, 'to_dict') else e for e in evidence_list
+    case_data = dict(case.to_dict() if hasattr(case, 'to_dict') else case)
+    for k in ('created_at', 'updated_at', 'closed_at'):
+        if case_data.get(k):
+            case_data[k] = _format_ist(case_data[k])
+
+    raw_evidence = [
+        dict(e.to_dict() if hasattr(e, 'to_dict') else e) for e in evidence_list
     ]
-    log_dicts = [
-        log.to_dict() if hasattr(log, 'to_dict') else log for log in audit_logs
-    ]
+    evidence_dicts = []
+    for ev in raw_evidence:
+        if ev.get('uploaded_at'):
+            ev['uploaded_at'] = _format_ist(ev['uploaded_at'])
+        evidence_dicts.append(ev)
+
+    log_dicts = []
+    for log in audit_logs:
+        ld = dict(log.to_dict() if hasattr(log, 'to_dict') else log)
+        if ld.get('timestamp'):
+            ld['timestamp'] = _format_ist(ld['timestamp'])
+        log_dicts.append(ld)
 
     report = {
-        'generated_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
+        'generated_at': _format_ist(datetime.now(IST_TZ)),
+        'timezone': 'IST (Asia/Kolkata)',
         'tool': 'ForenSync v1.0.0',
         'report_type': 'case_export',
         'case': case_data,
@@ -726,7 +773,7 @@ def generate_json_report(case, evidence_list, audit_logs, output_dir):
 
     report_filename = 'forensync_report_{0}_{1}.json'.format(
         case_data.get('case_number', 'unknown').replace('-', '_'),
-        datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
+        datetime.now(IST_TZ).strftime('%Y%m%d_%H%M%S')
     )
     report_path = os.path.join(output_dir, report_filename)
     with open(report_path, 'w', encoding='utf-8') as f:
