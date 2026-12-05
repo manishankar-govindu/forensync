@@ -79,22 +79,54 @@ class BulkExtractorPlugin(ForensicPlugin):
         Returns counts and up to 50 matches per category.
         """
         try:
-            # Extract printable ASCII runs to avoid false matches across raw binary bytes
-            with open(file_path, 'rb') as f:
-                raw = f.read()
-
-            text = '\n'.join(re.findall(r'[ -~]{6,}', raw.decode('ascii', errors='ignore')))
             selected = set(kwargs.get('scanners') or PATTERNS.keys())
+            matched_sets = {category: set() for category in PATTERNS}
+
+            CHUNK_SIZE = 4 * 1024 * 1024  # 4 MB streaming chunks
+            OVERLAP = 512  # overlap window so patterns across chunk boundaries are not missed
+            overlap_buf = b''
+
+            # Read file in 4 MB chunks and extract printable ASCII runs safely
+            with open(file_path, 'rb') as f:
+                chunk = f.read(CHUNK_SIZE)
+                while chunk:
+                    next_chunk = f.read(CHUNK_SIZE)
+                    data = overlap_buf + chunk
+
+                    if next_chunk:
+                        # Keep trailing incomplete token in overlap_buf when a delimiter exists near EOF of chunk
+                        scan_data = data
+                        cut = len(data)
+                        for i in range(len(data) - 1, max(-1, len(data) - OVERLAP - 1), -1):
+                            b = data[i]
+                            if b < 0x20 or b > 0x7E or b in (0x20, 0x09, 0x0D, 0x0A):
+                                cut = i + 1
+                                break
+                        if cut < len(data):
+                            scan_data = data[:cut]
+                            overlap_buf = data[cut:]
+                        else:
+                            overlap_buf = data[-OVERLAP:]
+                    else:
+                        scan_data = data
+                        overlap_buf = b''
+
+                    text = '\n'.join(re.findall(r'[ -~]{6,}', scan_data.decode('ascii', errors='ignore')))
+                    for category, pattern in PATTERNS.items():
+                        if category in selected:
+                            matched_sets[category].update(pattern.findall(text))
+
+                    chunk = next_chunk
 
             results = {}
             summary = {}
 
-            for category, pattern in PATTERNS.items():
+            for category in PATTERNS:
                 if category not in selected:
                     results[category] = []
                     summary[category] = 0
                     continue
-                matches = sorted(set(pattern.findall(text)))[:50]
+                matches = sorted(matched_sets[category])[:50]
                 results[category] = matches
                 summary[category] = len(matches)
 

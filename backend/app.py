@@ -25,6 +25,17 @@ app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{DB_PATH}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
+
+@event.listens_for(Engine, "connect")
+def set_sqlite_wal_mode(dbapi_connection, connection_record):
+    import sqlite3
+    if isinstance(dbapi_connection, sqlite3.Connection):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA journal_mode=WAL;")
+        cursor.close()
+
 from dotenv import load_dotenv
 load_dotenv()
 app.secret_key = os.environ.get('SECRET_KEY') or secrets.token_hex(32)
@@ -758,12 +769,12 @@ try:
     # Load persisted tasks on application startup
     load_tasks_from_file()
 
-    def _async_carve_worker(app_context, evidence_id, output_dir, file_types, task_id):
+    def _async_carve_worker(app_context, evidence_id, output_dir, file_types, task_id, tool_name='File Carver'):
         """Background worker thread for asynchronous multi-gigabyte carving."""
         with app_context:
             try:
                 with tasks_lock:
-                    async_tasks[task_id] = {'status': 'processing', 'progress': 10, 'result': None}
+                    async_tasks[task_id] = {'status': 'processing', 'progress': 10, 'tool_name': tool_name, 'result': None}
                     save_tasks_to_file()
                 evidence = db.session.get(Evidence, evidence_id)
                 if not evidence:
@@ -788,8 +799,8 @@ try:
                             cf['download_url'] = f"/api/carve/files/{cf_folder}/{evidence_id}/{cf['output_filename']}"
 
                     summary = result['results'].get('summary', {})
-                    _merge_analysis_results(evidence, 'File Carver', {
-                        'plugin': 'File Carver',
+                    _merge_analysis_results(evidence, tool_name, {
+                        'plugin': tool_name,
                         'summary': summary,
                         'carved_count': len(carved_list),
                         'carved_files': [
@@ -804,6 +815,7 @@ try:
                     })
                     db.session.commit()
                     log_audit('carve_evidence_async', 'evidence', evidence_id, {
+                        'tool_name': tool_name,
                         'total_carved': summary.get('total_carved', 0)
                     })
                     with tasks_lock:
@@ -827,7 +839,7 @@ try:
         """
         data = request.get_json()
         evidence_id = data.get('evidence_id')
-        tool_name = data.get('tool_name', 'File Carver')
+        tool_name = data.get('tool_name') or 'File Carver'
         file_types = data.get('file_types', None)
         run_async = data.get('async', False)
 
@@ -846,11 +858,11 @@ try:
         if run_async:
             task_id = str(uuid.uuid4())[:8]
             with tasks_lock:
-                async_tasks[task_id] = {'status': 'queued', 'progress': 0, 'evidence_id': evidence_id}
+                async_tasks[task_id] = {'status': 'queued', 'progress': 0, 'evidence_id': evidence_id, 'tool_name': tool_name}
                 save_tasks_to_file()
             thread = threading.Thread(
                 target=_async_carve_worker,
-                args=(app.app_context(), evidence_id, output_dir, file_types, task_id)
+                args=(app.app_context(), evidence_id, output_dir, file_types, task_id, tool_name)
             )
             thread.daemon = True
             thread.start()

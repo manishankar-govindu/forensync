@@ -58,6 +58,8 @@ venv.bak/
 
 # Project specific ignores
 instance/*.db
+instance/*.db-wal
+instance/*.db-shm
 instance/tasks.json
 !instance/.gitkeep
 evidence/*
