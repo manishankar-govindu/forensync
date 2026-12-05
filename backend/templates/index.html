@@ -353,45 +353,12 @@
                         <i class="fas fa-play mr-1"></i>Execute Scalpel
                     </button>
                 </div>
-                <div class="p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <div class="lg:col-span-1">
-                        <h4 class="font-bold text-gray-700 mb-3">Scalpel Configuration</h4>
-                        <div class="border rounded-lg p-4 space-y-3 text-sm">
-                            <div class="bg-yellow-50 border border-yellow-200 rounded p-2 text-xs">
-                                <i class="fas fa-exclamation-triangle text-yellow-600 mr-1"></i>
-                                Scalpel uses config file: /etc/scalpel/scalpel.conf
-                            </div>
-                            <div>
-                                <label class="font-bold text-xs">Image File</label>
-                                <input type="text" id="scalpelInput" class="w-full border rounded px-2 py-1 mt-1" placeholder="evidence.dd">
-                            </div>
-                            <div>
-                                <label class="font-bold text-xs">Output Directory</label>
-                                <input type="text" class="w-full border rounded px-2 py-1 mt-1" placeholder="scalpel-output/">
-                            </div>
-                            <div class="border-t pt-2">
-                                <p class="font-bold text-xs mb-2">Active File Types (from config):</p>
-                                <div class="space-y-1 text-xs font-mono bg-gray-100 p-2 rounded">
-                                    <div>gif y 1000000 \x47\x49\x46\x38 \x00\x3b</div>
-                                    <div>jpg y 2000000 \xff\xd8\xff\xe0 \xff\xd9</div>
-                                    <div>png y 5000000 \x89\x50\x4e\x47 \xae\x42\x60\x82</div>
-                                    <div>zip y 10000000 \x50\x4b\x03\x04 \x50\x4b</div>
-                                    <div>pdf y 5000000 \x25\x50\x44\x46 \x25\x25\x45\x4f\x46</div>
-                                </div>
-                            </div>
-                            <div class="flex items-center text-xs">
-                                <input type="checkbox" id="scalpelOverwrite" class="mr-1">
-                                <label for="scalpelOverwrite">Overwrite existing files (-o)</label>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="lg:col-span-2">
+                <div class="p-6">
+                    <div>
                         <h4 class="font-bold text-gray-700 mb-3">Carving Console</h4>
                         <div id="scalpelConsole" class="bg-gray-900 text-red-400 font-mono text-xs p-4 rounded-lg h-80 overflow-y-auto">
                             <div class="text-gray-500"># Scalpel file carving tool</div>
-                            <div class="text-gray-500"># Reading configuration file...</div>
-                            <div class="text-gray-500"># Opening image...</div>
-                            <div class="text-gray-500"># Waiting for execution...</div>
+                            <div class="text-gray-500"># Select an uploaded evidence item and click Execute Scalpel</div>
                         </div>
                         <div id="scalpelResults" class="hidden mt-4">
                             <h5 class="font-bold text-sm mb-2">Carved Files by Type</h5>
@@ -410,74 +377,20 @@
                     </button>
                 </div>
                 <div class="p-6">
-                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
-                        <div class="border rounded-lg p-4">
-                            <h4 class="font-bold text-gray-700 mb-3">Media Selection</h4>
-                            <div class="space-y-2">
-                                <div class="p-2 bg-gray-50 rounded cursor-pointer border-2 border-blue-500">
-                                    <i class="fas fa-hdd mr-2"></i>Disk /dev/sda - 500 GB
-                                </div>
-                                <div class="p-2 bg-gray-50 rounded cursor-pointer hover:bg-gray-100">
-                                    <i class="fas fa-sd-card mr-2"></i>SD Card /dev/sdb - 64 GB
-                                </div>
-                                <div class="p-2 bg-gray-50 rounded cursor-pointer hover:bg-gray-100">
-                                    <i class="fas fa-mobile-alt mr-2"></i>Phone /dev/sdc - 128 GB
-                                </div>
-                            </div>
-                            <div class="mt-4">
-                                <label class="text-xs font-bold">Partition</label>
-                                <select class="w-full border rounded px-2 py-1 mt-1 text-sm">
-                                    <option>Whole disk (search all partitions)</option>
-                                    <option>Partition 1: FAT32 (58 GB)</option>
-                                    <option>Partition 2: exFAT (6 GB)</option>
-                                </select>
-                            </div>
+                    <div class="border rounded-lg p-4 mb-6">
+                        <h4 class="font-bold text-gray-700 mb-3">File Opt</h4>
+                        <p class="text-xs text-gray-600 mb-2">Select file formats to recover:</p>
+                        <div class="grid grid-cols-2 md:grid-cols-3 gap-2 text-sm border rounded p-2">
+                            <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] JPEG (Joint Photographic)</label>
+                            <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] TIFF (Tag Image File)</label>
+                            <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] PNG (Portable Network Graphics)</label>
+                            <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] RAW (Camera raw)</label>
+                            <label class="flex items-center"><input type="checkbox" class="mr-2"> [.] DOC (Microsoft Word)</label>
+                            <label class="flex items-center"><input type="checkbox" class="mr-2"> [.] XLS (Microsoft Excel)</label>
                         </div>
-
-                        <div class="border rounded-lg p-4">
-                            <h4 class="font-bold text-gray-700 mb-3">File Opt</h4>
-                            <p class="text-xs text-gray-600 mb-2">Select file formats to recover:</p>
-                            <div class="h-32 overflow-y-auto space-y-1 text-sm border rounded p-2">
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] JPEG (Joint Photographic)</label>
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] TIFF (Tag Image File)</label>
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] PNG (Portable Network Graphics)</label>
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] RAW (Camera raw)</label>
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] MP4 (MPEG-4 Video)</label>
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] AVI (Audio Video Interleave)</label>
-                                <label class="flex items-center"><input type="checkbox" checked class="mr-2"> [.] MOV (QuickTime)</label>
-                                <label class="flex items-center"><input type="checkbox" class="mr-2"> [.] DOC (Microsoft Word)</label>
-                                <label class="flex items-center"><input type="checkbox" class="mr-2"> [.] XLS (Microsoft Excel)</label>
-                            </div>
-                            <div class="mt-2 flex space-x-2">
-                                <button class="text-xs bg-gray-200 px-2 py-1 rounded" onclick="toggleAllPhotoRec(true)">Select All</button>
-                                <button class="text-xs bg-gray-200 px-2 py-1 rounded" onclick="toggleAllPhotoRec(false)">Deselect All</button>
-                            </div>
-                        </div>
-
-                        <div class="border rounded-lg p-4">
-                            <h4 class="font-bold text-gray-700 mb-3">Options</h4>
-                            <div class="space-y-3 text-sm">
-                                <div>
-                                    <label class="font-bold text-xs">Search Mode</label>
-                                    <select class="w-full border rounded px-2 py-1 mt-1">
-                                        <option>Free (unallocated space only)</option>
-                                        <option>Whole (allocated and unallocated)</option>
-                                        <option>Ext2/Ext3/Ext4 superblock</option>
-                                    </select>
-                                </div>
-                                <div>
-                                    <label class="font-bold text-xs">Destination</label>
-                                    <input type="text" class="w-full border rounded px-2 py-1 mt-1" placeholder="/recovery/photorec/">
-                                </div>
-                                <div class="flex items-center">
-                                    <input type="checkbox" checked class="mr-2">
-                                    <label class="text-xs">Paranoid mode (slower, safer)</label>
-                                </div>
-                                <div class="flex items-center">
-                                    <input type="checkbox" class="mr-2">
-                                    <label class="text-xs">Keep corrupted files</label>
-                                </div>
-                            </div>
+                        <div class="mt-2 flex space-x-2">
+                            <button class="text-xs bg-gray-200 px-2 py-1 rounded" onclick="toggleAllPhotoRec(true)">Select All</button>
+                            <button class="text-xs bg-gray-200 px-2 py-1 rounded" onclick="toggleAllPhotoRec(false)">Deselect All</button>
                         </div>
                     </div>
 
@@ -1275,8 +1188,6 @@
                     // Auto-populate active tool inputs with uploaded filename
                     if (document.getElementById('foremostInput'))
                         document.getElementById('foremostInput').value = file.name;
-                    if (document.getElementById('scalpelInput'))
-                        document.getElementById('scalpelInput').value = file.name;
 
                     // Refresh stats
                     loadDashboardStats();
@@ -1534,7 +1445,6 @@
             currentEvidenceId = id;
             window._lastEvidenceId = id;
             if (document.getElementById('foremostInput')) document.getElementById('foremostInput').value = name;
-            if (document.getElementById('scalpelInput')) document.getElementById('scalpelInput').value = name;
             document.querySelectorAll('#evidenceList > div').forEach(el => {
                 el.classList.remove('border-blue-500', 'bg-blue-50');
             });
