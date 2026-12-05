@@ -156,6 +156,15 @@ forensync/
 
 ---
 
+## ⚠️ Known Limitations
+
+- **Contiguous File Carving Only (No Fragment Reconstruction):** `carver_plugin.py` scans raw byte streams in 4 MB chunks with a sliding overlap window and extracts contiguous byte slices between header and footer signatures. Files fragmented across non-contiguous disk clusters (or requiring filesystem allocation table reassembly) cannot be reconstructed.
+- **First-Footer Boundary Matching (Multi-Footer & Truncated Files):** Carving terminates at the first matching footer after a header (for example, `\xFF\xD9` in JPEG or `%%EOF` in PDF), which can cut short files with embedded thumbnails or incremental PDF updates; truncated files without a footer are skipped rather than partially saved.
+- **Evidence-Level Hashing Only:** Cryptographic integrity hashes (`MD5` and `SHA-256`) are computed on uploaded evidence files at ingest and by the `Hash Verifier` plugin, not individually per carved artifact.
+- **Append-Only SQLite Audit Log:** Investigator actions (including logins, logouts, uploads, carving, and report exports) are stored in `audit_logs` with standardized UTC ISO-8601 (`Z`) timestamps, without cryptographic hash chaining or external write-once storage.
+
+---
+
 ## 👥 Project Team & Credits
 
 **Tool: ForenSync — File Carving in Digital Forensics**

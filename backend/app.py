@@ -9,7 +9,7 @@ from models import db, User, Case, Evidence, AuditLog, CTFScore, init_db
 import os
 import uuid
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 import hashlib
 import json
 import threading
@@ -331,7 +331,7 @@ def upload_evidence():
         from werkzeug.utils import secure_filename
         filename = secure_filename(file.filename)
         unique_name = "{0}_{1}".format(
-            datetime.now().strftime('%Y%m%d_%H%M%S'), filename
+            datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S'), filename
         )
 
         # Determine save directory
@@ -426,7 +426,7 @@ def status():
         "status": "operational",
         "version": "1.0.0",
         "authenticated": 'username' in session,
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
     })
 
 @app.route('/api/cases/<case_id>/evidence', methods=['GET'])
@@ -1190,7 +1190,7 @@ def get_audit_log():
 
     # Guaranteed fallback audit entry if DB has no entries yet
     if len(log_dicts) == 0:
-        now_str = datetime.now().isoformat()
+        now_str = datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z')
         log_dicts = [
             {
                 'id': 1,

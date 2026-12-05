@@ -1,10 +1,22 @@
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import generate_password_hash, check_password_hash
 
 db = SQLAlchemy()
+
+def _utc_now():
+    """Return naive UTC datetime for SQLite storage."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+def _utc_iso(dt):
+    """Serialize datetime as UTC ISO-8601 string with Z suffix."""
+    if not dt:
+        return None
+    if dt.tzinfo is not None:
+        return dt.astimezone(timezone.utc).isoformat().replace('+00:00', 'Z')
+    return dt.isoformat() + 'Z'
 
 class User(db.Model):
     """User accounts for investigators"""
@@ -18,7 +30,7 @@ class User(db.Model):
     role = db.Column(db.String(20), default='investigator')  # admin, investigator, viewer
     department = db.Column(db.String(100))
     is_active = db.Column(db.Boolean, default=True)
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=_utc_now)
     last_login = db.Column(db.DateTime)
 
     # Relationships
@@ -44,8 +56,8 @@ class User(db.Model):
             'role': self.role,
             'department': self.department,
             'is_active': self.is_active,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'last_login': self.last_login.isoformat() if self.last_login else None
+            'created_at': _utc_iso(self.created_at),
+            'last_login': _utc_iso(self.last_login)
         }
 
 class Case(db.Model):
@@ -64,8 +76,8 @@ class Case(db.Model):
     created_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
 
     # Timestamps
-    created_at = db.Column(db.DateTime, default=datetime.utcnow)
-    updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = db.Column(db.DateTime, default=_utc_now)
+    updated_at = db.Column(db.DateTime, default=_utc_now, onupdate=_utc_now)
     closed_at = db.Column(db.DateTime)
 
     # Relationships
@@ -82,8 +94,8 @@ class Case(db.Model):
             'priority': self.priority,
             'created_by': self.created_by,
             'investigator_name': self.investigator.full_name if self.investigator else None,
-            'created_at': self.created_at.isoformat() if self.created_at else None,
-            'updated_at': self.updated_at.isoformat() if self.updated_at else None,
+            'created_at': _utc_iso(self.created_at),
+            'updated_at': _utc_iso(self.updated_at),
             'evidence_count': len(self.evidence_items)
         }
 
@@ -119,7 +131,7 @@ class Evidence(db.Model):
 
     # Chain of custody
     uploaded_by = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
-    uploaded_at = db.Column(db.DateTime, default=datetime.utcnow)
+    uploaded_at = db.Column(db.DateTime, default=_utc_now)
 
     # Relationships
     uploader = db.relationship('User', foreign_keys=[uploaded_by], backref='uploads')
@@ -140,7 +152,7 @@ class Evidence(db.Model):
             'tags': self.tags,
             'analysis_status': self.analysis_status,
             'analysis_results': self.analysis_results,
-            'uploaded_at': self.uploaded_at.isoformat() if self.uploaded_at else None,
+            'uploaded_at': _utc_iso(self.uploaded_at),
             'uploader_name': self.uploader.full_name if self.uploader else None
         }
 
@@ -156,7 +168,7 @@ class AuditLog(db.Model):
     __tablename__ = 'audit_logs'
 
     id = db.Column(db.Integer, primary_key=True)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, default=_utc_now)
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=False)
     action = db.Column(db.String(50), nullable=False)  # login, logout, create_case, upload_evidence, run_analysis, etc.
     resource_type = db.Column(db.String(50))  # case, evidence, user, system
@@ -170,7 +182,7 @@ class AuditLog(db.Model):
     def to_dict(self):
         return {
             'id': self.id,
-            'timestamp': self.timestamp.isoformat(),
+            'timestamp': _utc_iso(self.timestamp),
             'user_id': self.user_id,
             'user': self.user.full_name if self.user else 'Forensic Examiner',
             'action': self.action,
@@ -189,7 +201,7 @@ class CTFScore(db.Model):
     username = db.Column(db.String(80), nullable=False)
     scenario_id = db.Column(db.String(50), nullable=False)
     score = db.Column(db.Integer, default=0)
-    timestamp = db.Column(db.DateTime, default=datetime.utcnow)
+    timestamp = db.Column(db.DateTime, default=_utc_now)
 
     def to_dict(self):
         return {
@@ -198,7 +210,7 @@ class CTFScore(db.Model):
             'username': self.username,
             'scenario_id': self.scenario_id,
             'score': self.score,
-            'timestamp': self.timestamp.isoformat() if self.timestamp else None
+            'timestamp': _utc_iso(self.timestamp)
         }
 
 # Initialize database with default admin user

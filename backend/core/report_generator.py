@@ -6,7 +6,7 @@
 import os
 import html
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 
 
 # =============================================================================
@@ -156,7 +156,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
     if not findings_html:
         findings_html = '<p style="color:#aaa;">No analysis or carving findings recorded yet.</p>'
 
-    generated_at = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    generated_at = datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
 
     html_content = '''<!DOCTYPE html>
 <html lang="en">
@@ -441,7 +441,7 @@ def generate_html_report(case, evidence_list, audit_logs, output_dir):
 
     report_filename = 'forensync_report_{0}_{1}.html'.format(
         case_data.get('case_number', 'unknown').replace('-', '_'),
-        datetime.now().strftime('%Y%m%d_%H%M%S')
+        datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
     )
     report_path = os.path.join(output_dir, report_filename)
     with open(report_path, 'w', encoding='utf-8') as f:
@@ -495,7 +495,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
 
     report_filename = 'forensync_report_{0}_{1}.pdf'.format(
         case_data.get('case_number', 'unknown').replace('-', '_'),
-        datetime.now().strftime('%Y%m%d_%H%M%S')
+        datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
     )
     report_path = os.path.join(output_dir, report_filename)
 
@@ -536,7 +536,7 @@ def generate_pdf_report(case, evidence_list, audit_logs, output_dir):
     story.append(Paragraph(
         'Case: {0} | Generated: {1}'.format(
             case_data.get('case_number', 'N/A'),
-            datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+            datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')
         ),
         small_style
     ))
@@ -708,7 +708,7 @@ def generate_json_report(case, evidence_list, audit_logs, output_dir):
     ]
 
     report = {
-        'generated_at': datetime.now().isoformat(),
+        'generated_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
         'tool': 'ForenSync v1.0.0',
         'report_type': 'case_export',
         'case': case_data,
@@ -726,7 +726,7 @@ def generate_json_report(case, evidence_list, audit_logs, output_dir):
 
     report_filename = 'forensync_report_{0}_{1}.json'.format(
         case_data.get('case_number', 'unknown').replace('-', '_'),
-        datetime.now().strftime('%Y%m%d_%H%M%S')
+        datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
     )
     report_path = os.path.join(output_dir, report_filename)
     with open(report_path, 'w', encoding='utf-8') as f:
