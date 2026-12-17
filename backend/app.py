@@ -558,11 +558,7 @@ def get_ctf_scenarios():
     except Exception:
         score_records = []
 
-    user_totals = {
-        'admin': 600,
-        'investigator': 300,
-        'analyst_bob': 100
-    }
+    user_totals = {}
 
     for record in score_records:
         user_totals[record.username] = user_totals.get(record.username, 0) + record.score
@@ -647,8 +643,7 @@ def submit_ctf_flag():
 
         # Calculate total score from DB
         all_records = CTFScore.query.filter_by(username=username).all()
-        base_score = 600 if username == 'admin' else (300 if username == 'investigator' else 0)
-        total_score = base_score + sum(r.score for r in all_records)
+        total_score = sum(r.score for r in all_records)
 
         log_audit('ctf_solve', 'scenario', scenario_id, {'points': sc['points']})
         return jsonify({
