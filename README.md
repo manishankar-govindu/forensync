@@ -172,11 +172,4 @@ forensync/
 **Parul Institute of Engineering and Technology, Parul University**
 
 ### Team Members:
-* **GOVINDU MANISHANKAR** (`manishankargovindhu@gmail.com`) — *Team Leader*
-* **DOSAKAYALA RAMA SUBBA REDDY** (`rsubbareddy03@gmail.com`)
-* **JINGU MURALI MOHAN REDDY** (`vickyreddy4512@gmail.com`)
-* **KAILA JOHN WESLEY** (`kailajohn.w@gmail.com`)
-
-### Faculty Guides:
-* **Mr. Pirmohammad Khan / Mr. Shivam Chandra** (Department of CSE Cybersecurity)
-* **Dr. Mukesh Patidar** (Associate Professor, Department of CSE Cybersecurity)
+* **GOVINDU MANISHANKAR** (`project-contact@example.com`) — *Team Leader*
