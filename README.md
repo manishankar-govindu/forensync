@@ -172,10 +172,10 @@ forensync/
 **Parul Institute of Engineering and Technology, Parul University**
 
 ### Team Members:
-* **GOVINDU MANISHANKAR** (Enrolment No: `2303031260070`, `manishankargovindhu@gmail.com`) — *Team Leader*
-* **DOSAKAYALA RAMA SUBBA REDDY** (Enrolment No: `2303031260057`, `rsubbareddy03@gmail.com`)
-* **JINGU MURALI MOHAN REDDY** (Enrolment No: `2303031260089`, `vickyreddy4512@gmail.com`)
-* **KAILA JOHN WESLEY** (Enrolment No: `2303031260097`, `kailajohn.w@gmail.com`)
+* **GOVINDU MANISHANKAR** (`manishankargovindhu@gmail.com`) — *Team Leader*
+* **DOSAKAYALA RAMA SUBBA REDDY** (`rsubbareddy03@gmail.com`)
+* **JINGU MURALI MOHAN REDDY** (`vickyreddy4512@gmail.com`)
+* **KAILA JOHN WESLEY** (`kailajohn.w@gmail.com`)
 
 ### Faculty Guides:
 * **Mr. Pirmohammad Khan / Mr. Shivam Chandra** (Department of CSE Cybersecurity)
